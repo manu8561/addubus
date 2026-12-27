@@ -31,9 +31,15 @@
 #bar button{flex:0 0 178px;height:62px;box-sizing:border-box;background:#f8fafc;border:1px solid #e2e8f0}
 #bar button.on{background:#eef2ff;border-color:#a5b4fc;box-shadow:0 2px 8px #2f4f9e22}
 #bar button>span{min-width:0}#bar button>span>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#bar i{background:#2f4f9e}#bar small{color:#94a3b8}</style>
-<div id="head"><div id="title"><b>Addu Bus</b><span id="ver">v12</span></div><div id="msg">Loading Addu routes…</div></div>
-<div id="wrap"><div id="map"></div><div id="tools">
+#bar i{background:#2f4f9e}#bar small{color:#94a3b8}#head{padding:calc(8px + env(safe-area-inset-top)) 16px 10px;background:linear-gradient(135deg,#26418a,#3a62bd)}
+button{-webkit-tap-highlight-color:transparent;transition:transform .12s,background .2s}button:active{transform:scale(.94)}
+#load{position:absolute;inset:0;z-index:4;display:flex;align-items:center;justify-content:center;background:#f8fafc;transition:opacity .4s}
+#load::after{content:"";width:38px;height:38px;border-radius:50%;border:4px solid #dbe3f5;border-top-color:#2f4f9e;animation:spin .8s linear infinite}
+#load.done{opacity:0;pointer-events:none}@keyframes spin{to{transform:rotate(360deg)}}
+.maplibregl-popup-content{border-radius:14px;padding:13px 34px 13px 15px;font:14px/1.4 system-ui;color:#0f172a;box-shadow:0 6px 22px #0f172a33}
+.maplibregl-popup-close-button{font-size:20px;right:6px;top:4px;color:#64748b}</style>
+<div id="head"><div id="title"><b>Addu Bus</b><span id="ver">v13</span></div><div id="msg">Loading Addu routes…</div></div>
+<div id="wrap"><div id="map"></div><div id="load"></div><div id="tools">
 <button id="near"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Near me</button><button id="next"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 21v-3M16 21v-3M8 15h.01M16 15h.01"/></svg>Find bus</button>
 <button id="home"><svg viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="3"/></svg>All Addu</button><button id="tilt"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>2D / 3D</button></div><div id="sheet" hidden></div></div><div id="bar"></div>
 <script>
@@ -162,7 +168,9 @@ function chips(){
       if(r){const box=new maplibregl.LngLatBounds();for(const x of r.busRouteStopList)if(inAddu(+x.latitude,+x.longitude))box.extend([+x.longitude,+x.latitude]);map.fitBounds(box,{padding:60,maxZoom:15.5})}
       else $('home').onclick()};
     return b}));
-  bar.scrollLeft=left}
+  bar.scrollLeft=left;
+  const on=bar.querySelector('button.on');
+  if(on&&chips.shown!==picked){chips.shown=picked;bar.scrollTo({left:on.offsetLeft-12,behavior:'smooth'})}}
 function timetable(r){
   const sheet=$('sheet'),head=el('h3',`${r.routeNumber||''} ${r.name}`),close=el('button','Close');
   close.onclick=()=>sheet.hidden=true;head.append(close);
@@ -179,7 +187,8 @@ map.on('dragstart',stopFollow);
 $('next').onclick=()=>{
   const list=[...buses.values()];if(!list.length){$('msg').textContent='No live buses on this route right now.';return}
   const b=list[turn++%list.length];follow=b.id;$('next').classList.add('on');
-  map.flyTo({center:place(b).pos,zoom:16.5,duration:1200})};
+  map.flyTo({center:place(b).pos,zoom:16.5,duration:1200});
+  $('msg').textContent=`Following ${b.r.name} · ${b.name}`};
 $('home').onclick=()=>{stopFollow();map.fitBounds([[73.07,-0.70],[73.25,-0.57]],{padding:30,pitch:0,bearing:0})};
 $('tilt').onclick=()=>map.easeTo({pitch:map.getPitch()>10?0:55});
 $('near').onclick=()=>{
@@ -211,9 +220,10 @@ map.on('load',async()=>{
     routes=[...(d.routeResponse||[]),...(d.atollRouteResponse||[]).flatMap(a=>a.routeResponse||[])]
       .filter(r=>(r.busRouteStopList||[]).some(s=>inAddu(+s.latitude,+s.longitude)));
     chips();
+    $('load').classList.add('done');
     for(const r of routes)try{shapes[r.code]=toLines((await api('/booking/v2/bus/roadshape',{routeCode:r.code})).roadShape)}catch{}
     draw();requestAnimationFrame(frame);
     const loop=async()=>{if(!document.hidden)await poll();setTimeout(loop,10000)};loop();
-  }catch(e){$('msg').textContent='Could not reach RTL ('+e.message+').'}
+  }catch(e){$('load').classList.add('done');$('msg').textContent='Could not reach RTL ('+e.message+').'}
 });
 </script></html>
