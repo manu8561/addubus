@@ -82,12 +82,12 @@ function place(b){
 
 // a blue bus built from stacked 3D slabs with rounded corners
 function model(b){
-  const s=Math.max(1,Math.min(20,2**(16.6-map.getZoom()))),c=Math.cos(b.h),n=Math.sin(b.h);
+  const s=Math.max(1.2,Math.min(150,2**(18.9-map.getZoom()))),c=Math.cos(b.h),n=Math.sin(b.h);
   const slab=(color,base,top,w,y1,y2)=>{const r=.45;
     return feat('Polygon',[[[-w+r,y1],[w-r,y1],[w,y1+r],[w,y2-r],[w-r,y2],[-w+r,y2],[-w,y2-r],[-w,y1+r],[-w+r,y1]].map(([x,y])=>[b.pos[0]+(x*c+y*n)*s/K,b.pos[1]+(y*c-x*n)*s/K])],{color,base:base*s,top:top*s,id:b.id})};
   return[slab('#111',0,.6,1.35,-2.9,-1.7),slab('#111',0,.6,1.35,1.7,2.9),
     slab('#1450c8',.5,1.5,1.3,-4,4),slab('#35b6f0',1.5,1.7,1.32,-4.02,4.02),
-    slab('#14233f',1.7,2.5,1.22,-3.9,3.95),slab('#1450c8',2.5,2.95,1.3,-4,4),slab('#2f6fe0',2.95,3.2,.8,-2,1.5)]}
+    slab('#14233f',1.7,2.5,1.22,-3.9,3.95),slab('#1450c8',2.5,2.95,1.3,-4,4),slab('#fff',2.95,3.2,.8,-2,1.5)]}
 let last=0;
 function frame(t){
   if(t-last>80&&map.getSource('bus')){last=t;
@@ -104,7 +104,7 @@ async function poll(){
     catch{failed++}}
   if(mine!==run)return;
   if(!failed)for(const id of buses.keys())if(!seen.has(id))buses.delete(id);
-  $('msg').textContent=failed?'Some bus data could not be loaded.':`${seen.size} live bus${seen.size===1?'':'es'} · updated ${now()}`}
+  $('msg').textContent=failed?'Some bus data could not be loaded.':`${seen.size} live bus${seen.size===1?'':'es'} · updated ${now()} · v7`}
 function draw(){
   map.getSource('road').setData(fc(shown().flatMap(r=>(shapes[r.code]||[]).map(l=>feat('LineString',l.pts)))));
   map.getSource('stops').setData(fc(shown().flatMap(r=>r.busRouteStopList.filter(s=>inAddu(+s.latitude,+s.longitude)).map(s=>feat('Point',[+s.longitude,+s.latitude],{
@@ -117,7 +117,7 @@ map.on('idle',()=>{if(!roads.length)loadRoads()});
 map.on('moveend',loadRoads);
 map.on('load',async()=>{
   for(const id of['road','stops','bus'])map.addSource(id,{type:'geojson',data:fc([])});
-  map.addLayer({id:'road',type:'line',source:'road',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#1450c8','line-width':4,'line-opacity':.6}});
+  map.addLayer({id:'road',type:'line',source:'road',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ff8a3d','line-width':3,'line-opacity':.55}});
   map.addLayer({id:'stops',type:'circle',source:'stops',paint:{'circle-radius':4,'circle-color':'#fff','circle-stroke-color':'#1450c8','circle-stroke-width':2}});
   map.addLayer({id:'bus',type:'fill-extrusion',source:'bus',paint:{'fill-extrusion-color':['get','color'],'fill-extrusion-base':['get','base'],'fill-extrusion-height':['get','top']}});
   const pop=(e,t)=>new maplibregl.Popup().setLngLat(e.lngLat).setText(t).addTo(map);
