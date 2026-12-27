@@ -82,7 +82,7 @@ function place(b){
 
 // a blue bus built from stacked 3D slabs with rounded corners
 function model(b){
-  const s=Math.max(1.2,Math.min(150,2**(18.9-map.getZoom()))),c=Math.cos(b.h),n=Math.sin(b.h);
+  const s=Math.max(1.2,Math.min(150,2**(18.1-map.getZoom()))),c=Math.cos(b.h),n=Math.sin(b.h);
   const slab=(color,base,top,w,y1,y2)=>{const r=.45;
     return feat('Polygon',[[[-w+r,y1],[w-r,y1],[w,y1+r],[w,y2-r],[w-r,y2],[-w+r,y2],[-w,y2-r],[-w,y1+r],[-w+r,y1]].map(([x,y])=>[b.pos[0]+(x*c+y*n)*s/K,b.pos[1]+(y*c-x*n)*s/K])],{color,base:base*s,top:top*s,id:b.id})};
   return[slab('#111',0,.6,1.35,-2.9,-1.7),slab('#111',0,.6,1.35,1.7,2.9),
@@ -104,7 +104,7 @@ async function poll(){
     catch{failed++}}
   if(mine!==run)return;
   if(!failed)for(const id of buses.keys())if(!seen.has(id))buses.delete(id);
-  $('msg').textContent=failed?'Some bus data could not be loaded.':`${seen.size} live bus${seen.size===1?'':'es'} · updated ${now()} · v7`}
+  $('msg').textContent=failed?'Some bus data could not be loaded.':`${seen.size} live bus${seen.size===1?'':'es'} · updated ${now()} · v8`}
 function draw(){
   map.getSource('road').setData(fc(shown().flatMap(r=>(shapes[r.code]||[]).map(l=>feat('LineString',l.pts)))));
   map.getSource('stops').setData(fc(shown().flatMap(r=>r.busRouteStopList.filter(s=>inAddu(+s.latitude,+s.longitude)).map(s=>feat('Point',[+s.longitude,+s.latitude],{
