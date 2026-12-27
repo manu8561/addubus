@@ -1,4 +1,6 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2f4f9e"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Addu Bus">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
 <title>Addu Bus</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
@@ -15,11 +17,25 @@
 #sheet{position:absolute;left:0;right:0;bottom:0;max-height:60%;overflow:auto;background:#fff;color:#123;border-radius:22px 22px 0 0;box-shadow:0 -4px 18px #0004;z-index:5;padding:0 14px 10px}
 #sheet[hidden]{display:none}#sheet h3{position:sticky;top:0;background:#fff;margin:0;padding:14px 0 8px;display:flex;justify-content:space-between;align-items:center}
 #sheet .row{display:flex;justify-content:space-between;gap:10px;width:100%;background:none;color:#123;border-bottom:1px solid #e6e8ee;border-radius:0;padding:12px 0;white-space:normal;text-align:left}
-#sheet .row b{color:#1450c8;white-space:nowrap}</style>
-<div id="head"><b>Addu Bus</b><div id="msg">Loading Addu routes…</div></div>
+#sheet .row b{color:#1450c8;white-space:nowrap}body{background:#fff;color:#0f172a}
+#head{background:#2f4f9e;padding:calc(12px + env(safe-area-inset-top)) 16px 13px}
+#title{display:flex;justify-content:space-between;align-items:center}
+#ver{font-size:11px;background:#fff2;border-radius:8px;padding:2px 7px}
+#msg{font-size:14px;font-weight:600;opacity:1;margin-top:4px}
+#msg.live::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#4ade80;margin-right:7px;animation:pulse 1.6s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 #4ade80aa}100%{box-shadow:0 0 0 8px #4ade8000}}
+#tools button{width:54px;height:52px;border-radius:14px;border:1px solid #e2e8f0;box-shadow:0 2px 8px #0f172a22;font:600 11px system-ui}
+#tools svg{display:block;margin:0 auto 3px;width:21px;height:21px;fill:none;stroke:#2f4f9e;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#tools button.on{background:#2f4f9e}#tools button.on svg{stroke:#fff}
+#bar{box-shadow:0 -2px 10px #0f172a14}
+#bar button{flex:0 0 178px;height:62px;box-sizing:border-box;background:#f8fafc;border:1px solid #e2e8f0}
+#bar button.on{background:#eef2ff;border-color:#a5b4fc;box-shadow:0 2px 8px #2f4f9e22}
+#bar button>span{min-width:0}#bar button>span>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bar i{background:#2f4f9e}#bar small{color:#94a3b8}</style>
+<div id="head"><div id="title"><b>Addu Bus</b><span id="ver">v11</span></div><div id="msg">Loading Addu routes…</div></div>
 <div id="wrap"><div id="map"></div><div id="tools">
-<button id="near"><span>📍</span>Near me</button><button id="next"><span>🚌</span>Find bus</button>
-<button id="home"><span>🏝️</span>All Addu</button><button id="tilt"><span>🧭</span>2D / 3D</button></div><div id="sheet" hidden></div></div><div id="bar"></div>
+<button id="near"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Near me</button><button id="next"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 21v-3M16 21v-3M8 15h.01M16 15h.01"/></svg>Find bus</button>
+<button id="home"><svg viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="3"/></svg>All Addu</button><button id="tilt"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>2D / 3D</button></div><div id="sheet" hidden></div></div><div id="bar"></div>
 <script>
 const API='https://bo.rtl.mv:4455/maldives/api',$=id=>document.getElementById(id);
 const api=async(p,b)=>{const r=await fetch(API+p,b&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});if(!r.ok)throw Error(r.status);return r.json()};
@@ -98,12 +114,12 @@ function place(b){
 
 // a blue bus built from stacked 3D slabs with rounded corners
 function model(b){
-  const s=Math.max(1.2,Math.min(150,2**(18.1-map.getZoom()))),c=Math.cos(b.h),n=Math.sin(b.h);
+  const s=Math.max(1.2,Math.min(150,2**(18.25-map.getZoom()))),c=Math.cos(b.h),n=Math.sin(b.h);
   const slab=(color,base,top,w,y1,y2)=>{const r=.45;
     return feat('Polygon',[[[-w+r,y1],[w-r,y1],[w,y1+r],[w,y2-r],[w-r,y2],[-w+r,y2],[-w,y2-r],[-w,y1+r],[-w+r,y1]].map(([x,y])=>[b.pos[0]+(x*c+y*n)*s/K,b.pos[1]+(y*c-x*n)*s/K])],{color,base:base*s,top:top*s,id:b.id})};
   return[slab('#111',0,.6,1.35,-2.9,-1.7),slab('#111',0,.6,1.35,1.7,2.9),
     slab('#1450c8',.5,1.5,1.3,-4,4),slab('#35b6f0',1.5,1.7,1.32,-4.02,4.02),
-    slab('#14233f',1.7,2.5,1.22,-3.9,3.95),slab('#1450c8',2.5,2.95,1.3,-4,4),slab('#fff',2.95,3.2,.8,-2,1.5)]}
+    slab('#14233f',1.7,2.5,1.22,-3.9,3.95),slab('#1450c8',2.5,2.95,1.3,-4,4),feat('Polygon',[[[-1,.9],[1,.9],[0,3.4],[-1,.9]].map(([x,y])=>[b.pos[0]+(x*c+y*n)*s/K,b.pos[1]+(y*c-x*n)*s/K])],{color:'#ffd21f',base:2.95*s,top:3.3*s,id:b.id})]}
 let last=0;
 function frame(t){
   if(t-last>80&&map.getSource('bus')){last=t;
@@ -124,7 +140,8 @@ async function poll(){
   if(mine!==run)return;
   chips();
   if(!failed)for(const id of buses.keys())if(!seen.has(id))buses.delete(id);
-  $('msg').textContent=failed?'Some bus data could not be loaded.':`${seen.size} live bus${seen.size===1?'':'es'} · updated ${now()} · v10`}
+  $('msg').classList.toggle('live',!failed&&seen.size>0);
+  $('msg').textContent=failed?'Some bus data could not be loaded.':`${seen.size} live bus${seen.size===1?'':'es'} · updated ${now()}`}
 function draw(){
   map.getSource('road').setData(fc(shown().flatMap(r=>(shapes[r.code]||[]).map(l=>feat('LineString',l.pts)))));
   map.getSource('stops').setData(fc(shown().flatMap(r=>r.busRouteStopList.filter(s=>inAddu(+s.latitude,+s.longitude)).map(s=>feat('Point',[+s.longitude,+s.latitude],{
@@ -157,6 +174,7 @@ function timetable(r){
 map.on('load',async()=>{
   for(const id of['road','stops','bus'])map.addSource(id,{type:'geojson',data:fc([])});
   map.addLayer({id:'road',type:'line',source:'road',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ff8a3d','line-width':3,'line-opacity':.55}});
+  map.addLayer({id:'shadow',type:'circle',source:'stops',minzoom:12.5,paint:{'circle-radius':8,'circle-color':'#0f172a','circle-opacity':.35,'circle-blur':.7,'circle-translate':[0,2]}});
   map.addLayer({id:'stops',type:'circle',source:'stops',minzoom:12.5,paint:{'circle-radius':4,'circle-color':'#fff','circle-stroke-color':'#1450c8','circle-stroke-width':2}});
   map.addLayer({id:'bus',type:'fill-extrusion',source:'bus',paint:{'fill-extrusion-color':['get','color'],'fill-extrusion-base':['get','base'],'fill-extrusion-height':['get','top']}});
   const pop=(e,t)=>new maplibregl.Popup().setLngLat(e.lngLat).setText(t).addTo(map);

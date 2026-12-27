@@ -1,0 +1,1 @@
+{"name": "Addu Bus", "short_name": "Addu Bus", "start_url": "./", "display": "standalone", "theme_color": "#2f4f9e", "background_color": "#ffffff", "icons": [{"src": "icon.png", "sizes": "512x512", "type": "image/png"}]}
