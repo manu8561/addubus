@@ -27,14 +27,27 @@ function chip(label,r){
   b.onclick=()=>{picked=r;chips();drawStops();buses()};$('bar').append(b)}
 function chips(){$('bar').replaceChildren();chip('All',null);routes.forEach(r=>chip(`${r.routeNumber||''} ${r.name}`,r))}
 let run=0;
+const markers=new Map();
+function glide(m,to,ms){
+  cancelAnimationFrame(m.anim);
+  const from=m.getLatLng(),start=performance.now();
+  if(from.distanceTo(to)>1000){m.setLatLng(to);return}
+  const step=t=>{const k=Math.max(0,Math.min(1,(t-start)/ms));
+    m.setLatLng([from.lat+(to.lat-from.lat)*k,from.lng+(to.lng-from.lng)*k]);
+    if(k<1)m.anim=requestAnimationFrame(step)};
+  m.anim=requestAnimationFrame(step)}
 async function buses(){
   const mine=++run,found=[];let failed=0;
   for(const r of picked?[picked]:routes){
     try{for(const e of (await api('/booking/v1/bus/livecoordinates',{routeCode:String(r.code)})).busList||[])found.push([r,e])}catch{failed++}}
   if(mine!==run)return;
-  busLayer.clearLayers();let n=0;
-  for(const [r,e] of found)if(inAddu(+e.latitude,+e.longitude)){n++;
-    L.marker([+e.latitude,+e.longitude],{icon:L.divIcon({className:'',html:'<span style="font-size:26px">🚌</span>',iconSize:[30,30]})}).bindPopup(text(`${r.name} · ${e.plateNumber||e.busCode}`)).addTo(busLayer)}
+  const seen=new Set();let n=0;
+  for(const [r,e] of found)if(inAddu(+e.latitude,+e.longitude)){
+    n++;const id=r.code+':'+(e.busCode||e.plateNumber),to=L.latLng(+e.latitude,+e.longitude),t=performance.now();seen.add(id);
+    let m=markers.get(id);
+    if(!m){m=L.marker(to,{icon:L.divIcon({className:'',html:'<span style="font-size:26px">🚌</span>',iconSize:[30,30]})}).bindPopup(text(`${r.name} · ${e.plateNumber||e.busCode}`)).addTo(busLayer);m.to=to;m.at=t;markers.set(id,m)}
+    else if(!m.to.equals(to)){glide(m,to,Math.min(t-m.at,30000));m.to=to;m.at=t}}
+  for(const [id,m] of markers)if(!seen.has(id)&&(!failed||picked)){cancelAnimationFrame(m.anim);busLayer.removeLayer(m);markers.delete(id)}
   $('msg').textContent=failed?'Some bus data could not be loaded.':`${n} live bus${n===1?'':'es'} · updated ${now()}`}
 (async()=>{
   try{
@@ -43,7 +56,7 @@ async function buses(){
     routes=all.filter(r=>(r.busRouteStopList||[]).some(s=>inAddu(+s.latitude,+s.longitude)));
     if(!routes.length){$('msg').textContent='RTL returned no Addu routes.';return}
     chips();drawStops();
-    const loop=async()=>{if(!document.hidden)await buses();setTimeout(loop,30000)};loop();
+    const loop=async()=>{if(!document.hidden)await buses();setTimeout(loop,10000)};loop();
   }catch(e){$('msg').textContent='Could not reach RTL ('+e.message+').'}
 })();
 </script></html>
