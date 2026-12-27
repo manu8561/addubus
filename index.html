@@ -9,7 +9,7 @@ const API='https://bo.rtl.mv:4455/maldives/api',$=id=>document.getElementById(id
 const api=async(p,b)=>{const r=await fetch(API+p,b&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});if(!r.ok)throw Error(r.status);return r.json()};
 const inAddu=(la,lo)=>la>-0.75&&la<-0.55&&lo>73.05&&lo<73.3;
 const map=L.map('map').setView([-0.64,73.13],12);
-L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap © CARTO · Bus data: RTL'}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap · Bus data: RTL'}).addTo(map);
 const stopsLayer=L.layerGroup().addTo(map),busLayer=L.layerGroup().addTo(map);
 let routes=[],picked=null;
 const text=s=>{const d=document.createElement('div');d.textContent=s;return d};
