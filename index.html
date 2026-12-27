@@ -37,11 +37,21 @@ button{-webkit-tap-highlight-color:transparent;transition:transform .12s,backgro
 #load::after{content:"";width:38px;height:38px;border-radius:50%;border:4px solid #dbe3f5;border-top-color:#2f4f9e;animation:spin .8s linear infinite}
 #load.done{opacity:0;pointer-events:none}@keyframes spin{to{transform:rotate(360deg)}}
 .maplibregl-popup-content{border-radius:14px;padding:13px 34px 13px 15px;font:14px/1.4 system-ui;color:#0f172a;box-shadow:0 6px 22px #0f172a33}
-.maplibregl-popup-close-button{font-size:20px;right:6px;top:4px;color:#64748b}</style>
-<div id="head"><div id="title"><b>Addu Bus</b><span id="ver">v13</span></div><div id="msg">Loading Addu routes…</div></div>
+.maplibregl-popup-close-button{font-size:20px;right:6px;top:4px;color:#64748b}body.night{background:#0f172a;color:#e2e8f0;color-scheme:dark}
+.night #head{background:linear-gradient(135deg,#0b1226,#1c2b55)}
+.night #load{background:#0f172a}
+.night #tools button{background:#1e293b;border-color:#334155;color:#e2e8f0}.night #tools svg{stroke:#93b4ff}
+.night #tools button.on{background:#3a62bd}.night #tools button.on svg{stroke:#fff}
+.night #bar,.night #sheet,.night #sheet h3{background:#0f172a;color:#e2e8f0}
+.night #bar button{background:#1e293b;border-color:#334155;color:#e2e8f0}
+.night #bar button.on{background:#25345c;border-color:#6d8ee8}
+.night #sheet .row{color:#e2e8f0;border-color:#26334a}.night #sheet .row b{color:#93b4ff}.night #sheet h3 button{background:#1e293b;color:#e2e8f0}
+.night .maplibregl-popup-content{background:#1e293b;color:#e2e8f0}
+.night .maplibregl-popup-tip{border-top-color:#1e293b!important;border-bottom-color:#1e293b!important}</style>
+<div id="head"><div id="title"><b>Addu Bus</b><span id="ver">v14</span></div><div id="msg">Loading Addu routes…</div></div>
 <div id="wrap"><div id="map"></div><div id="load"></div><div id="tools">
 <button id="near"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Near me</button><button id="next"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 21v-3M16 21v-3M8 15h.01M16 15h.01"/></svg>Find bus</button>
-<button id="home"><svg viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="3"/></svg>All Addu</button><button id="tilt"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>2D / 3D</button></div><div id="sheet" hidden></div></div><div id="bar"></div>
+<button id="home"><svg viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="3"/></svg>All Addu</button><button id="tilt"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>2D / 3D</button><button id="dark"><svg viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10z"/></svg>Night</button></div><div id="sheet" hidden></div></div><div id="bar"></div>
 <script>
 const API='https://bo.rtl.mv:4455/maldives/api',$=id=>document.getElementById(id);
 const api=async(p,b)=>{const r=await fetch(API+p,b&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});if(!r.ok)throw Error(r.status);return r.json()};
@@ -206,12 +216,34 @@ $('near').onclick=()=>{
     new maplibregl.Popup().setLngLat(at).setText(`Nearest stop: ${best.x.name}, ${Math.round(best.d)} m in a straight line. Route ${best.r.routeNumber||best.r.code}. Next: ${nextTime(best.x)||'no more times listed'}`).addTo(map);
     map.fitBounds(new maplibregl.LngLatBounds(p,p).extend(at),{padding:90,maxZoom:16.5});
   },()=>{$('msg').textContent='Allow location access to use Near me.'},{enableHighAccuracy:true,timeout:10000})};
+// night mode recolours the map in place, so routes and buses stay on it
+let night=false,ready=false;
+try{const v=localStorage.getItem('night');night=v?v==='1':matchMedia('(prefers-color-scheme: dark)').matches}catch{}
+const day=new Map();
+function paint(id,key,value){
+  const k=id+'|'+key;if(!day.has(k))day.set(k,map.getPaintProperty(id,key));
+  map.setPaintProperty(id,key,night?value:day.get(k))}
+function theme(){
+  document.body.classList.toggle('night',night);$('dark').classList.toggle('on',night);
+  if(!ready)return;
+  for(const l of map.getStyle().layers){
+    if(['road','shadow','stops','bus'].includes(l.id))continue;
+    const water=/water/.test(l.id);
+    if(l.type==='background')paint(l.id,'background-color','#17223a');
+    else if(l.type==='fill'){paint(l.id,'fill-color',water?'#0a1630':/building/.test(l.id)?'#27334d':'#1a2740');paint(l.id,'fill-outline-color','#1a2740')}
+    else if(l.type==='line')paint(l.id,'line-color',water?'#0a1630':/casing/.test(l.id)?'#0f172a':'#3d4d6e');
+    else if(l.type==='fill-extrusion')paint(l.id,'fill-extrusion-color','#2c3a58');
+    else if(l.type==='raster')paint(l.id,'raster-brightness-max',.25);
+    else if(l.type==='symbol'){paint(l.id,'text-color','#c3cde0');paint(l.id,'text-halo-color','#0f172a');paint(l.id,'icon-opacity',.6)}}}
+$('dark').onclick=()=>{night=!night;try{localStorage.setItem('night',night?'1':'0')}catch{}theme()};
+theme();
 map.on('load',async()=>{
   for(const id of['road','stops','bus'])map.addSource(id,{type:'geojson',data:fc([])});
   map.addLayer({id:'road',type:'line',source:'road',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ff8a3d','line-width':3,'line-opacity':.55}});
   map.addLayer({id:'shadow',type:'circle',source:'stops',minzoom:12.5,paint:{'circle-radius':8,'circle-color':'#0f172a','circle-opacity':.35,'circle-blur':.7,'circle-translate':[0,2]}});
   map.addLayer({id:'stops',type:'circle',source:'stops',minzoom:12.5,paint:{'circle-radius':4,'circle-color':'#fff','circle-stroke-color':'#1450c8','circle-stroke-width':2}});
   map.addLayer({id:'bus',type:'fill-extrusion',source:'bus',paint:{'fill-extrusion-color':['get','color'],'fill-extrusion-base':['get','base'],'fill-extrusion-height':['get','top']}});
+  ready=true;theme();
   const pop=(e,t)=>new maplibregl.Popup().setLngLat(e.lngLat).setText(t).addTo(map);
   map.on('click','stops',e=>pop(e,e.features[0].properties.text));
   map.on('click','bus',e=>{const b=buses.get(e.features[0].properties.id);if(b)pop(e,`${b.r.name} · ${b.name}`)});
