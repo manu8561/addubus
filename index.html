@@ -47,8 +47,11 @@ button{-webkit-tap-highlight-color:transparent;transition:transform .12s,backgro
 .night #bar button.on{background:#25345c;border-color:#6d8ee8}
 .night #sheet .row{color:#e2e8f0;border-color:#26334a}.night #sheet .row b{color:#93b4ff}.night #sheet h3 button{background:#1e293b;color:#e2e8f0}
 .night .maplibregl-popup-content{background:#1e293b;color:#e2e8f0}
-.night .maplibregl-popup-tip{border-top-color:#1e293b!important;border-bottom-color:#1e293b!important}</style>
-<div id="head"><div id="title"><b>Addu Bus</b><span id="ver">v14</span></div><div id="msg">Loading Addu routes…</div></div>
+.night .maplibregl-popup-tip{border-top-color:#1e293b!important;border-bottom-color:#1e293b!important}body{position:relative}
+#bar,.night #bar{position:absolute;left:0;right:0;bottom:0;z-index:3;background:transparent;box-shadow:none;border-radius:0;padding:8px 12px calc(14px + env(safe-area-inset-bottom))}
+#bar button,#bar button.on{box-shadow:0 5px 16px #0f172a40}
+.maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{bottom:calc(86px + env(safe-area-inset-bottom))}</style>
+<div id="head"><div id="title"><b>Addu Bus</b><span id="ver">v15</span></div><div id="msg">Loading Addu routes…</div></div>
 <div id="wrap"><div id="map"></div><div id="load"></div><div id="tools">
 <button id="near"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Near me</button><button id="next"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 21v-3M16 21v-3M8 15h.01M16 15h.01"/></svg>Find bus</button>
 <button id="home"><svg viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="3"/></svg>All Addu</button><button id="tilt"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>2D / 3D</button><button id="dark"><svg viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10z"/></svg>Night</button></div><div id="sheet" hidden></div></div><div id="bar"></div>
