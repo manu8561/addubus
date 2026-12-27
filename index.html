@@ -1,62 +1,117 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Addu Bus</title>
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<style>body{margin:0;height:100dvh;display:flex;flex-direction:column;font:15px system-ui}#map{flex:1}#bar{padding:8px;display:flex;gap:6px;overflow:auto;flex:none}button{border:0;border-radius:18px;padding:8px 14px;white-space:nowrap;background:#dde}button.on{background:#1450c8;color:#fff}#msg{padding:4px 10px}</style>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<style>body{margin:0;height:100dvh;display:flex;flex-direction:column;font:15px system-ui}#map{flex:1;min-height:0}#bar{padding:8px;display:flex;gap:6px;overflow:auto;flex:none}button{border:0;border-radius:18px;padding:8px 14px;white-space:nowrap;background:#dde}button.on{background:#1450c8;color:#fff}#msg{padding:6px 10px}</style>
 <div id="msg">Loading Addu routes…</div><div id="map"></div><div id="bar"></div>
 <script>
 const API='https://bo.rtl.mv:4455/maldives/api',$=id=>document.getElementById(id);
 const api=async(p,b)=>{const r=await fetch(API+p,b&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});if(!r.ok)throw Error(r.status);return r.json()};
 const inAddu=(la,lo)=>la>-0.75&&la<-0.55&&lo>73.05&&lo<73.3;
-const map=L.map('map').setView([-0.64,73.13],12);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap · Bus data: RTL'}).addTo(map);
-const stopsLayer=L.layerGroup().addTo(map),busLayer=L.layerGroup().addTo(map);
-let routes=[],picked=null;
-const text=s=>{const d=document.createElement('div');d.textContent=s;return d};
+const map=new maplibregl.Map({container:'map',style:'https://tiles.openfreemap.org/styles/liberty',center:[73.13,-0.64],zoom:13,pitch:55});
+const fc=features=>({type:'FeatureCollection',features});
+const feat=(type,coordinates,properties={})=>({type:'Feature',geometry:{type,coordinates},properties});
+let routes=[],picked=null,run=0;
+const buses=new Map(),shapes={};
+const shown=()=>picked?[picked]:routes;
 const now=()=>new Date(Date.now()+5*36e5).toISOString().slice(11,16);
-function stopInfo(r,s){
-  const next=(s.timings||[]).map(t=>String(t.timing).slice(0,5)).filter(t=>t>=now()).sort().slice(0,3);
-  return text(`${s.name} (${r.routeNumber||r.code}). Next: ${next.join(', ')||'no more times listed'}`)}
-function drawStops(){
-  stopsLayer.clearLayers();
-  for(const r of routes){if(picked&&r!==picked)continue;
-    for(const s of r.busRouteStopList)if(inAddu(+s.latitude,+s.longitude))
-      L.circleMarker([+s.latitude,+s.longitude],{radius:6,color:'#1450c8',fillOpacity:.9}).bindPopup(()=>stopInfo(r,s)).addTo(stopsLayer)}}
-function chip(label,r){
-  const b=document.createElement('button');b.textContent=label;b.className=picked===r?'on':'';
-  b.onclick=()=>{picked=r;chips();drawStops();buses()};$('bar').append(b)}
-function chips(){$('bar').replaceChildren();chip('All',null);routes.forEach(r=>chip(`${r.routeNumber||''} ${r.name}`,r))}
-let run=0;
-const markers=new Map();
-function glide(m,to,ms){
-  cancelAnimationFrame(m.anim);
-  const from=m.getLatLng(),start=performance.now();
-  if(from.distanceTo(to)>1000){m.setLatLng(to);return}
-  const step=t=>{const k=Math.max(0,Math.min(1,(t-start)/ms));
-    m.setLatLng([from.lat+(to.lat-from.lat)*k,from.lng+(to.lng-from.lng)*k]);
-    if(k<1)m.anim=requestAnimationFrame(step)};
-  m.anim=requestAnimationFrame(step)}
-async function buses(){
-  const mine=++run,found=[];let failed=0;
-  for(const r of picked?[picked]:routes){
-    try{for(const e of (await api('/booking/v1/bus/livecoordinates',{routeCode:String(r.code)})).busList||[])found.push([r,e])}catch{failed++}}
+
+// metres on a flat plane, fine at Addu's size
+const K=111320,dist=(a,b)=>Math.hypot((a[0]-b[0])*K,(a[1]-b[1])*K);
+function toLines(shape){
+  const out=[];
+  for(const f of shape?.features||[]){const g=f.geometry;
+    for(const pts of g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[]){
+      const at=[0];for(let i=1;i<pts.length;i++)at.push(at[i-1]+dist(pts[i-1],pts[i]));
+      if(pts.length>1)out.push({pts,at})}}
+  return out}
+function nearest(line,p){
+  let best={off:1e9};
+  for(let i=1;i<line.pts.length;i++){
+    const a=line.pts[i-1],b=line.pts[i],x=b[0]-a[0],y=b[1]-a[1];
+    const k=Math.max(0,Math.min(1,((p[0]-a[0])*x+(p[1]-a[1])*y)/(x*x+y*y||1)));
+    const off=dist(p,[a[0]+x*k,a[1]+y*k]);
+    if(off<best.off)best={off,line,d:line.at[i-1]+k*(line.at[i]-line.at[i-1])}}
+  return best}
+function along(line,d){
+  let i=1;while(i<line.pts.length-1&&line.at[i]<d)i++;
+  const a=line.pts[i-1],b=line.pts[i],k=Math.max(0,Math.min(1,(d-line.at[i-1])/(line.at[i]-line.at[i-1]||1)));
+  return{pos:[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k],h:Math.atan2(b[0]-a[0],b[1]-a[1])}}
+
+function update(r,e,t){
+  const id=r.code+':'+(e.busCode||e.plateNumber),p=[+e.longitude,+e.latitude];
+  let b=buses.get(id);
+  if(b&&dist(b.raw,p)<3)return id;
+  let hit={off:1e9};
+  for(const l of shapes[r.code]||[]){const n=nearest(l,p);
+    n.score=n.off-(b&&b.line===l?30:0);
+    if(n.off<80&&(hit.off===1e9||n.score<hit.score))hit=n}
+  const ms=b?Math.min(t-b.t,30000):0;
+  if(!b){b={r,id,h:0,pos:hit.line?along(hit.line,hit.d).pos:p,name:e.plateNumber||e.busCode};buses.set(id,b)}
+  const same=hit.line&&b.line===hit.line&&Math.abs(hit.d-b.d)<1500;
+  b.move={from:b.pos,to:hit.line?along(hit.line,hit.d).pos:p,d0:same?b.d:null,d1:hit.d,line:hit.line,start:t,ms};
+  if(!same&&hit.line)b.h=along(hit.line,hit.d).h;
+  b.line=hit.line;b.d=same?b.d:hit.d;b.raw=p;b.t=t;
+  return id}
+
+function step(b,t){
+  const m=b.move;if(!m)return;
+  const k=m.ms?Math.max(0,Math.min(1,(t-m.start)/m.ms)):1;
+  if(m.d0!==null){
+    b.d=m.d0+(m.d1-m.d0)*k;
+    const a=along(m.line,b.d);b.pos=a.pos;b.h=a.h+(m.d1<m.d0?Math.PI:0)}
+  else{
+    b.pos=[m.from[0]+(m.to[0]-m.from[0])*k,m.from[1]+(m.to[1]-m.from[1])*k];
+    if(!m.line&&dist(m.from,m.to)>3)b.h=Math.atan2(m.to[0]-m.from[0],m.to[1]-m.from[1])}
+  if(k===1)b.move=null}
+
+// a bus is stacked 3D slabs: wheels, body, windows, roof
+function model(b){
+  const s=Math.max(1.3,Math.min(24,2**(16.5-map.getZoom()))),c=Math.cos(b.h),n=Math.sin(b.h);
+  const slab=(color,base,top,w,y1,y2)=>feat('Polygon',[[[-w,y1],[w,y1],[w,y2],[-w,y2],[-w,y1]].map(([x,y])=>[b.pos[0]+(x*c+y*n)*s/K,b.pos[1]+(y*c-x*n)*s/K])],{color,base:base*s,top:top*s,id:b.id});
+  return[slab('#111',0,.6,1.35,-2.7,-1.6),slab('#111',0,.6,1.35,1.6,2.7),slab('#1450c8',.5,1.6,1.3,-3.6,3.6),
+    slab('#14233f',1.6,2.4,1.25,-3.45,3.55),slab('#ffc61a',2.4,2.8,1.3,-3.6,3.6)]}
+let last=0;
+function frame(t){
+  if(t-last>50&&map.getSource('bus')){last=t;
+    const out=[];for(const b of buses.values()){step(b,t);out.push(...model(b))}
+    map.getSource('bus').setData(fc(out))}
+  requestAnimationFrame(frame)}
+
+async function poll(){
+  const mine=++run,list=shown();let failed=0;const seen=new Set();
+  for(const r of list){
+    try{const d=await api('/booking/v1/bus/livecoordinates',{routeCode:r.code});
+      if(mine!==run)return;
+      for(const e of d.busList||[])if(inAddu(+e.latitude,+e.longitude))seen.add(update(r,e,performance.now()))}
+    catch{failed++}}
   if(mine!==run)return;
-  const seen=new Set();let n=0;
-  for(const [r,e] of found)if(inAddu(+e.latitude,+e.longitude)){
-    n++;const id=r.code+':'+(e.busCode||e.plateNumber),to=L.latLng(+e.latitude,+e.longitude),t=performance.now();seen.add(id);
-    let m=markers.get(id);
-    if(!m){m=L.marker(to,{icon:L.divIcon({className:'',html:'<span style="font-size:26px">🚌</span>',iconSize:[30,30]})}).bindPopup(text(`${r.name} · ${e.plateNumber||e.busCode}`)).addTo(busLayer);m.to=to;m.at=t;markers.set(id,m)}
-    else if(!m.to.equals(to)){glide(m,to,Math.min(t-m.at,30000));m.to=to;m.at=t}}
-  for(const [id,m] of markers)if(!seen.has(id)&&(!failed||picked)){cancelAnimationFrame(m.anim);busLayer.removeLayer(m);markers.delete(id)}
-  $('msg').textContent=failed?'Some bus data could not be loaded.':`${n} live bus${n===1?'':'es'} · updated ${now()}`}
-(async()=>{
+  if(!failed)for(const id of buses.keys())if(!seen.has(id))buses.delete(id);
+  $('msg').textContent=failed?'Some bus data could not be loaded.':`${seen.size} live bus${seen.size===1?'':'es'} · updated ${now()}`}
+function draw(){
+  map.getSource('road').setData(fc(shown().flatMap(r=>(shapes[r.code]||[]).map(l=>feat('LineString',l.pts)))));
+  map.getSource('stops').setData(fc(shown().flatMap(r=>r.busRouteStopList.filter(s=>inAddu(+s.latitude,+s.longitude)).map(s=>feat('Point',[+s.longitude,+s.latitude],{
+    text:`${s.name}. Next: ${(s.timings||[]).map(x=>String(x.timing).slice(0,5)).filter(x=>x>=now()).sort().slice(0,3).join(', ')||'no more times listed'}`})))))}
+function chips(){
+  $('bar').replaceChildren(...[null,...routes].map(r=>{
+    const b=document.createElement('button');b.textContent=r?`${r.routeNumber||''} ${r.name}`:'All';b.className=picked===r?'on':'';
+    b.onclick=()=>{picked=r;buses.clear();chips();draw();poll()};return b}))}
+map.on('load',async()=>{
+  for(const id of['road','stops','bus'])map.addSource(id,{type:'geojson',data:fc([])});
+  map.addLayer({id:'road',type:'line',source:'road',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#1450c8','line-width':4,'line-opacity':.6}});
+  map.addLayer({id:'stops',type:'circle',source:'stops',paint:{'circle-radius':4,'circle-color':'#fff','circle-stroke-color':'#1450c8','circle-stroke-width':2}});
+  map.addLayer({id:'bus',type:'fill-extrusion',source:'bus',paint:{'fill-extrusion-color':['get','color'],'fill-extrusion-base':['get','base'],'fill-extrusion-height':['get','top']}});
+  const pop=(e,t)=>new maplibregl.Popup().setLngLat(e.lngLat).setText(t).addTo(map);
+  map.on('click','stops',e=>pop(e,e.features[0].properties.text));
+  map.on('click','bus',e=>{const b=buses.get(e.features[0].properties.id);if(b)pop(e,`${b.r.name} · ${b.name}`)});
   try{
     const d=await api('/booking/v2/bus/routedetails');
-    const all=[...(d.routeResponse||[]),...(d.atollRouteResponse||[]).flatMap(a=>a.routeResponse||[])];
-    routes=all.filter(r=>(r.busRouteStopList||[]).some(s=>inAddu(+s.latitude,+s.longitude)));
-    if(!routes.length){$('msg').textContent='RTL returned no Addu routes.';return}
-    chips();drawStops();
-    const loop=async()=>{if(!document.hidden)await buses();setTimeout(loop,10000)};loop();
+    routes=[...(d.routeResponse||[]),...(d.atollRouteResponse||[]).flatMap(a=>a.routeResponse||[])]
+      .filter(r=>(r.busRouteStopList||[]).some(s=>inAddu(+s.latitude,+s.longitude)));
+    chips();
+    for(const r of routes)try{shapes[r.code]=toLines((await api('/booking/v2/bus/roadshape',{routeCode:r.code})).roadShape)}catch{}
+    draw();requestAnimationFrame(frame);
+    const loop=async()=>{if(!document.hidden)await poll();setTimeout(loop,10000)};loop();
   }catch(e){$('msg').textContent='Could not reach RTL ('+e.message+').'}
-})();
+});
 </script></html>
