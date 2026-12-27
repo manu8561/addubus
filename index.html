@@ -32,7 +32,7 @@
 #bar button.on{background:#eef2ff;border-color:#a5b4fc;box-shadow:0 2px 8px #2f4f9e22}
 #bar button>span{min-width:0}#bar button>span>*{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #bar i{background:#2f4f9e}#bar small{color:#94a3b8}</style>
-<div id="head"><div id="title"><b>Addu Bus</b><span id="ver">v11</span></div><div id="msg">Loading Addu routes…</div></div>
+<div id="head"><div id="title"><b>Addu Bus</b><span id="ver">v12</span></div><div id="msg">Loading Addu routes…</div></div>
 <div id="wrap"><div id="map"></div><div id="tools">
 <button id="near"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Near me</button><button id="next"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 21v-3M16 21v-3M8 15h.01M16 15h.01"/></svg>Find bus</button>
 <button id="home"><svg viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="3"/></svg>All Addu</button><button id="tilt"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>2D / 3D</button></div><div id="sheet" hidden></div></div><div id="bar"></div>
@@ -171,6 +171,32 @@ function timetable(r){
     row.onclick=()=>{sheet.hidden=true;stopFollow();map.flyTo({center:[+x.longitude,+x.latitude],zoom:16.5})};
     return row}));
   sheet.hidden=false;sheet.scrollTop=0}
+map.on('idle',()=>{if(!roads.length)loadRoads()});
+let loaded=0,follow=null,turn=0,me=null;
+map.on('moveend',()=>{if(performance.now()-loaded>1500){loaded=performance.now();loadRoads()}});
+function stopFollow(){follow=null;$('next').classList.remove('on')}
+map.on('dragstart',stopFollow);
+$('next').onclick=()=>{
+  const list=[...buses.values()];if(!list.length){$('msg').textContent='No live buses on this route right now.';return}
+  const b=list[turn++%list.length];follow=b.id;$('next').classList.add('on');
+  map.flyTo({center:place(b).pos,zoom:16.5,duration:1200})};
+$('home').onclick=()=>{stopFollow();map.fitBounds([[73.07,-0.70],[73.25,-0.57]],{padding:30,pitch:0,bearing:0})};
+$('tilt').onclick=()=>map.easeTo({pitch:map.getPitch()>10?0:55});
+$('near').onclick=()=>{
+  stopFollow();
+  if(!navigator.geolocation){$('msg').textContent='Location is not available.';return}
+  navigator.geolocation.getCurrentPosition(g=>{
+    const p=[g.coords.longitude,g.coords.latitude];
+    if(!inAddu(p[1],p[0])){$('msg').textContent='You seem to be outside Addu.';return}
+    let best=null;
+    for(const r of shown())for(const x of r.busRouteStopList){const d=dist(p,[+x.longitude,+x.latitude]);if(!best||d<best.d)best={d,x,r}}
+    if(me)me.remove();
+    me=new maplibregl.Marker({color:'#e9222a'}).setLngLat(p).addTo(map);
+    if(!best)return;
+    const at=[+best.x.longitude,+best.x.latitude];
+    new maplibregl.Popup().setLngLat(at).setText(`Nearest stop: ${best.x.name}, ${Math.round(best.d)} m in a straight line. Route ${best.r.routeNumber||best.r.code}. Next: ${nextTime(best.x)||'no more times listed'}`).addTo(map);
+    map.fitBounds(new maplibregl.LngLatBounds(p,p).extend(at),{padding:90,maxZoom:16.5});
+  },()=>{$('msg').textContent='Allow location access to use Near me.'},{enableHighAccuracy:true,timeout:10000})};
 map.on('load',async()=>{
   for(const id of['road','stops','bus'])map.addSource(id,{type:'geojson',data:fc([])});
   map.addLayer({id:'road',type:'line',source:'road',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ff8a3d','line-width':3,'line-opacity':.55}});
