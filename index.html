@@ -2,8 +2,16 @@
 <title>Addu Bus</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<style>body{margin:0;height:100dvh;display:flex;flex-direction:column;font:15px system-ui}#map{flex:1;min-height:0}#bar{padding:8px;display:flex;gap:6px;overflow:auto;flex:none}button{border:0;border-radius:18px;padding:8px 14px;white-space:nowrap;background:#dde}button.on{background:#1450c8;color:#fff}#msg{padding:6px 10px}</style>
-<div id="msg">Loading Addu routes…</div><div id="map"></div><div id="bar"></div>
+<style>body{margin:0;height:100dvh;display:flex;flex-direction:column;font:15px system-ui}#map{flex:1;min-height:0}#bar{padding:8px;display:flex;gap:6px;overflow:auto;flex:none}button{border:0;border-radius:18px;padding:8px 14px;white-space:nowrap;background:#dde}button.on{background:#1450c8;color:#fff}#msg{padding:6px 10px}#head{padding:8px 12px;background:#1450c8;color:#fff}#head b{font-size:19px}#msg{padding:2px 0 0;font-size:13px;opacity:.85}
+#wrap{flex:1;min-height:0;display:flex;position:relative}
+#tools{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:8px}
+#tools button{width:58px;height:58px;padding:0;border-radius:18px;background:#fff;color:#123;box-shadow:0 3px 10px #0003;font:600 11px system-ui}
+#tools button span{display:block;font-size:22px}#tools button.on{background:#1450c8;color:#fff}
+#bar{background:#fff;padding-bottom:max(10px,env(safe-area-inset-bottom))}#bar button{padding:11px 16px;font-weight:600}</style>
+<div id="head"><b>Addu Bus</b><div id="msg">Loading Addu routes…</div></div>
+<div id="wrap"><div id="map"></div><div id="tools">
+<button id="near"><span>📍</span>Near me</button><button id="next"><span>🚌</span>Find bus</button>
+<button id="home"><span>🏝️</span>All Addu</button><button id="tilt"><span>🧭</span>2D / 3D</button></div></div><div id="bar"></div>
 <script>
 const API='https://bo.rtl.mv:4455/maldives/api',$=id=>document.getElementById(id);
 const api=async(p,b)=>{const r=await fetch(API+p,b&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});if(!r.ok)throw Error(r.status);return r.json()};
@@ -92,7 +100,9 @@ let last=0;
 function frame(t){
   if(t-last>80&&map.getSource('bus')){last=t;
     const out=[];for(const b of buses.values()){step(b,t);out.push(...model(place(b)))}
-    map.getSource('bus').setData(fc(out))}
+    map.getSource('bus').setData(fc(out));
+    const f=follow&&buses.get(follow);
+    if(f&&!map.isMoving()){const p=place(f).pos,c=map.getCenter();if(dist(p,[c.lng,c.lat])>5)map.setCenter(p)}}
   requestAnimationFrame(frame)}
 
 async function poll(){
@@ -104,7 +114,7 @@ async function poll(){
     catch{failed++}}
   if(mine!==run)return;
   if(!failed)for(const id of buses.keys())if(!seen.has(id))buses.delete(id);
-  $('msg').textContent=failed?'Some bus data could not be loaded.':`${seen.size} live bus${seen.size===1?'':'es'} · updated ${now()} · v8`}
+  $('msg').textContent=failed?'Some bus data could not be loaded.':`${seen.size} live bus${seen.size===1?'':'es'} · updated ${now()} · v9`}
 function draw(){
   map.getSource('road').setData(fc(shown().flatMap(r=>(shapes[r.code]||[]).map(l=>feat('LineString',l.pts)))));
   map.getSource('stops').setData(fc(shown().flatMap(r=>r.busRouteStopList.filter(s=>inAddu(+s.latitude,+s.longitude)).map(s=>feat('Point',[+s.longitude,+s.latitude],{
@@ -114,11 +124,37 @@ function chips(){
     const b=document.createElement('button');b.textContent=r?`${r.routeNumber||''} ${r.name}`:'All';b.className=picked===r?'on':'';
     b.onclick=()=>{picked=r;buses.clear();chips();draw();poll()};return b}))}
 map.on('idle',()=>{if(!roads.length)loadRoads()});
-map.on('moveend',loadRoads);
+let loaded=0;
+map.on('moveend',()=>{if(performance.now()-loaded>1500){loaded=performance.now();loadRoads()}});
+let follow=null,turn=0,me=null;
+function stopFollow(){follow=null;$('next').classList.remove('on')}
+map.on('dragstart',stopFollow);
+$('next').onclick=()=>{
+  const list=[...buses.values()];if(!list.length){$('msg').textContent='No live buses right now.';return}
+  const b=list[turn++%list.length];follow=b.id;$('next').classList.add('on');
+  map.flyTo({center:place(b).pos,zoom:16.5,duration:1200})};
+$('home').onclick=()=>{stopFollow();map.fitBounds([[73.07,-0.70],[73.25,-0.57]],{padding:30,pitch:0,bearing:0})};
+$('tilt').onclick=()=>map.easeTo({pitch:map.getPitch()>10?0:55});
+$('near').onclick=()=>{
+  stopFollow();
+  if(!navigator.geolocation){$('msg').textContent='Location is not available.';return}
+  navigator.geolocation.getCurrentPosition(g=>{
+    const p=[g.coords.longitude,g.coords.latitude];
+    if(!inAddu(p[1],p[0])){$('msg').textContent='You seem to be outside Addu.';return}
+    let best=null;
+    for(const r of shown())for(const x of r.busRouteStopList){const d=dist(p,[+x.longitude,+x.latitude]);if(!best||d<best.d)best={d,x,r}}
+    if(me)me.remove();
+    me=new maplibregl.Marker({color:'#e9222a'}).setLngLat(p).addTo(map);
+    if(!best)return;
+    const at=[+best.x.longitude,+best.x.latitude];
+    const next=(best.x.timings||[]).map(t=>String(t.timing).slice(0,5)).filter(t=>t>=now()).sort().slice(0,3).join(', ');
+    new maplibregl.Popup().setLngLat(at).setText(`Nearest stop: ${best.x.name}, ${Math.round(best.d)} m in a straight line. Route ${best.r.routeNumber||best.r.code}. Next: ${next||'no more times listed'}`).addTo(map);
+    map.fitBounds(new maplibregl.LngLatBounds(p,p).extend(at),{padding:90,maxZoom:16.5});
+  },()=>{$('msg').textContent='Allow location access to use Near me.'},{enableHighAccuracy:true,timeout:10000})};
 map.on('load',async()=>{
   for(const id of['road','stops','bus'])map.addSource(id,{type:'geojson',data:fc([])});
   map.addLayer({id:'road',type:'line',source:'road',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ff8a3d','line-width':3,'line-opacity':.55}});
-  map.addLayer({id:'stops',type:'circle',source:'stops',paint:{'circle-radius':4,'circle-color':'#fff','circle-stroke-color':'#1450c8','circle-stroke-width':2}});
+  map.addLayer({id:'stops',type:'circle',source:'stops',minzoom:12.5,paint:{'circle-radius':4,'circle-color':'#fff','circle-stroke-color':'#1450c8','circle-stroke-width':2}});
   map.addLayer({id:'bus',type:'fill-extrusion',source:'bus',paint:{'fill-extrusion-color':['get','color'],'fill-extrusion-base':['get','base'],'fill-extrusion-height':['get','top']}});
   const pop=(e,t)=>new maplibregl.Popup().setLngLat(e.lngLat).setText(t).addTo(map);
   map.on('click','stops',e=>pop(e,e.features[0].properties.text));
