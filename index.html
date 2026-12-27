@@ -65,16 +65,33 @@ function step(b,t){
     if(!m.line&&dist(m.from,m.to)>3)b.h=Math.atan2(m.to[0]-m.from[0],m.to[1]-m.from[1])}
   if(k===1)b.move=null}
 
-// a bus is stacked 3D slabs: wheels, body, windows, roof
+// buses off RTL's route line are put on the nearest road drawn on the map
+let roads=[];
+function loadRoads(){
+  const ok=['motorway','trunk','primary','secondary','tertiary','minor','service'];
+  roads=toLines({features:map.querySourceFeatures('openmaptiles',{sourceLayer:'transportation'}).filter(f=>ok.includes(f.properties.class))})}
+function place(b){
+  if(b.line)return b;
+  let hit={off:80};
+  for(const l of roads){
+    if(dist(l.pts[0],b.pos)>l.at[l.at.length-1]+80)continue;
+    const n=nearest(l,b.pos);if(n.off<hit.off)hit=n}
+  if(!hit.line)return b;
+  const a=along(hit.line,hit.d);
+  return{id:b.id,pos:a.pos,h:Math.cos(a.h-b.h)<0?a.h+Math.PI:a.h}}
+
+// a blue bus built from stacked 3D slabs with rounded corners
 function model(b){
-  const s=Math.max(1.3,Math.min(24,2**(16.5-map.getZoom()))),c=Math.cos(b.h),n=Math.sin(b.h);
-  const slab=(color,base,top,w,y1,y2)=>feat('Polygon',[[[-w,y1],[w,y1],[w,y2],[-w,y2],[-w,y1]].map(([x,y])=>[b.pos[0]+(x*c+y*n)*s/K,b.pos[1]+(y*c-x*n)*s/K])],{color,base:base*s,top:top*s,id:b.id});
-  return[slab('#111',0,.6,1.35,-2.7,-1.6),slab('#111',0,.6,1.35,1.6,2.7),slab('#1450c8',.5,1.6,1.3,-3.6,3.6),
-    slab('#14233f',1.6,2.4,1.25,-3.45,3.55),slab('#ffc61a',2.4,2.8,1.3,-3.6,3.6)]}
+  const s=Math.max(1,Math.min(20,2**(16.6-map.getZoom()))),c=Math.cos(b.h),n=Math.sin(b.h);
+  const slab=(color,base,top,w,y1,y2)=>{const r=.45;
+    return feat('Polygon',[[[-w+r,y1],[w-r,y1],[w,y1+r],[w,y2-r],[w-r,y2],[-w+r,y2],[-w,y2-r],[-w,y1+r],[-w+r,y1]].map(([x,y])=>[b.pos[0]+(x*c+y*n)*s/K,b.pos[1]+(y*c-x*n)*s/K])],{color,base:base*s,top:top*s,id:b.id})};
+  return[slab('#111',0,.6,1.35,-2.9,-1.7),slab('#111',0,.6,1.35,1.7,2.9),
+    slab('#1450c8',.5,1.5,1.3,-4,4),slab('#35b6f0',1.5,1.7,1.32,-4.02,4.02),
+    slab('#14233f',1.7,2.5,1.22,-3.9,3.95),slab('#1450c8',2.5,2.95,1.3,-4,4),slab('#2f6fe0',2.95,3.2,.8,-2,1.5)]}
 let last=0;
 function frame(t){
-  if(t-last>50&&map.getSource('bus')){last=t;
-    const out=[];for(const b of buses.values()){step(b,t);out.push(...model(b))}
+  if(t-last>80&&map.getSource('bus')){last=t;
+    const out=[];for(const b of buses.values()){step(b,t);out.push(...model(place(b)))}
     map.getSource('bus').setData(fc(out))}
   requestAnimationFrame(frame)}
 
@@ -96,6 +113,8 @@ function chips(){
   $('bar').replaceChildren(...[null,...routes].map(r=>{
     const b=document.createElement('button');b.textContent=r?`${r.routeNumber||''} ${r.name}`:'All';b.className=picked===r?'on':'';
     b.onclick=()=>{picked=r;buses.clear();chips();draw();poll()};return b}))}
+map.on('idle',()=>{if(!roads.length)loadRoads()});
+map.on('moveend',loadRoads);
 map.on('load',async()=>{
   for(const id of['road','stops','bus'])map.addSource(id,{type:'geojson',data:fc([])});
   map.addLayer({id:'road',type:'line',source:'road',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#1450c8','line-width':4,'line-opacity':.6}});
