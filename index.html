@@ -7,11 +7,19 @@
 #tools{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:8px}
 #tools button{width:58px;height:58px;padding:0;border-radius:18px;background:#fff;color:#123;box-shadow:0 3px 10px #0003;font:600 11px system-ui}
 #tools button span{display:block;font-size:22px}#tools button.on{background:#1450c8;color:#fff}
-#bar{background:#fff;padding-bottom:max(10px,env(safe-area-inset-bottom))}#bar button{padding:11px 16px;font-weight:600}</style>
+#bar{background:#fff;padding-bottom:max(10px,env(safe-area-inset-bottom))}#bar button{padding:11px 16px;font-weight:600}#bar{border-radius:22px 22px 0 0;box-shadow:0 -4px 14px #0002;gap:10px;padding-top:12px;position:relative}
+#bar button{display:flex;align-items:center;gap:10px;text-align:left;background:#f0f3fa;color:#123;border-radius:16px;padding:10px 14px;border:2px solid transparent}
+#bar button.on{background:#e3ebff;color:#123;border-color:#1450c8}
+#bar i{font:700 13px system-ui;background:#1450c8;color:#fff;border-radius:9px;padding:6px 8px}
+#bar small{display:block;font-weight:400;color:#667}#bar small.live{color:#0a8a3a;font-weight:600}
+#sheet{position:absolute;left:0;right:0;bottom:0;max-height:60%;overflow:auto;background:#fff;color:#123;border-radius:22px 22px 0 0;box-shadow:0 -4px 18px #0004;z-index:5;padding:0 14px 10px}
+#sheet[hidden]{display:none}#sheet h3{position:sticky;top:0;background:#fff;margin:0;padding:14px 0 8px;display:flex;justify-content:space-between;align-items:center}
+#sheet .row{display:flex;justify-content:space-between;gap:10px;width:100%;background:none;color:#123;border-bottom:1px solid #e6e8ee;border-radius:0;padding:12px 0;white-space:normal;text-align:left}
+#sheet .row b{color:#1450c8;white-space:nowrap}</style>
 <div id="head"><b>Addu Bus</b><div id="msg">Loading Addu routes…</div></div>
 <div id="wrap"><div id="map"></div><div id="tools">
 <button id="near"><span>📍</span>Near me</button><button id="next"><span>🚌</span>Find bus</button>
-<button id="home"><span>🏝️</span>All Addu</button><button id="tilt"><span>🧭</span>2D / 3D</button></div></div><div id="bar"></div>
+<button id="home"><span>🏝️</span>All Addu</button><button id="tilt"><span>🧭</span>2D / 3D</button></div><div id="sheet" hidden></div></div><div id="bar"></div>
 <script>
 const API='https://bo.rtl.mv:4455/maldives/api',$=id=>document.getElementById(id);
 const api=async(p,b)=>{const r=await fetch(API+p,b&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});if(!r.ok)throw Error(r.status);return r.json()};
@@ -106,51 +114,46 @@ function frame(t){
   requestAnimationFrame(frame)}
 
 async function poll(){
-  const mine=++run,list=shown();let failed=0;const seen=new Set();
+  const mine=++run,list=shown();let failed=0;const seen=new Set(),tally=new Map();
   for(const r of list){
     try{const d=await api('/booking/v1/bus/livecoordinates',{routeCode:r.code});
       if(mine!==run)return;
-      for(const e of d.busList||[])if(inAddu(+e.latitude,+e.longitude))seen.add(update(r,e,performance.now()))}
+      for(const e of d.busList||[])if(inAddu(+e.latitude,+e.longitude)){seen.add(update(r,e,performance.now()));tally.set(r.code,(tally.get(r.code)||0)+1)}
+      counts.set(r.code,tally.get(r.code)||0)}
     catch{failed++}}
   if(mine!==run)return;
+  chips();
   if(!failed)for(const id of buses.keys())if(!seen.has(id))buses.delete(id);
-  $('msg').textContent=failed?'Some bus data could not be loaded.':`${seen.size} live bus${seen.size===1?'':'es'} · updated ${now()} · v9`}
+  $('msg').textContent=failed?'Some bus data could not be loaded.':`${seen.size} live bus${seen.size===1?'':'es'} · updated ${now()} · v10`}
 function draw(){
   map.getSource('road').setData(fc(shown().flatMap(r=>(shapes[r.code]||[]).map(l=>feat('LineString',l.pts)))));
   map.getSource('stops').setData(fc(shown().flatMap(r=>r.busRouteStopList.filter(s=>inAddu(+s.latitude,+s.longitude)).map(s=>feat('Point',[+s.longitude,+s.latitude],{
     text:`${s.name}. Next: ${(s.timings||[]).map(x=>String(x.timing).slice(0,5)).filter(x=>x>=now()).sort().slice(0,3).join(', ')||'no more times listed'}`})))))}
+const counts=new Map();
+const el=(tag,t,cls)=>{const x=document.createElement(tag);if(t!==undefined)x.textContent=t;if(cls)x.className=cls;return x};
+const nextTime=x=>(x.timings||[]).map(t=>String(t.timing).slice(0,5)).filter(t=>t>=now()).sort()[0];
 function chips(){
-  $('bar').replaceChildren(...[null,...routes].map(r=>{
-    const b=document.createElement('button');b.textContent=r?`${r.routeNumber||''} ${r.name}`:'All';b.className=picked===r?'on':'';
-    b.onclick=()=>{picked=r;buses.clear();chips();draw();poll()};return b}))}
-map.on('idle',()=>{if(!roads.length)loadRoads()});
-let loaded=0;
-map.on('moveend',()=>{if(performance.now()-loaded>1500){loaded=performance.now();loadRoads()}});
-let follow=null,turn=0,me=null;
-function stopFollow(){follow=null;$('next').classList.remove('on')}
-map.on('dragstart',stopFollow);
-$('next').onclick=()=>{
-  const list=[...buses.values()];if(!list.length){$('msg').textContent='No live buses right now.';return}
-  const b=list[turn++%list.length];follow=b.id;$('next').classList.add('on');
-  map.flyTo({center:place(b).pos,zoom:16.5,duration:1200})};
-$('home').onclick=()=>{stopFollow();map.fitBounds([[73.07,-0.70],[73.25,-0.57]],{padding:30,pitch:0,bearing:0})};
-$('tilt').onclick=()=>map.easeTo({pitch:map.getPitch()>10?0:55});
-$('near').onclick=()=>{
-  stopFollow();
-  if(!navigator.geolocation){$('msg').textContent='Location is not available.';return}
-  navigator.geolocation.getCurrentPosition(g=>{
-    const p=[g.coords.longitude,g.coords.latitude];
-    if(!inAddu(p[1],p[0])){$('msg').textContent='You seem to be outside Addu.';return}
-    let best=null;
-    for(const r of shown())for(const x of r.busRouteStopList){const d=dist(p,[+x.longitude,+x.latitude]);if(!best||d<best.d)best={d,x,r}}
-    if(me)me.remove();
-    me=new maplibregl.Marker({color:'#e9222a'}).setLngLat(p).addTo(map);
-    if(!best)return;
-    const at=[+best.x.longitude,+best.x.latitude];
-    const next=(best.x.timings||[]).map(t=>String(t.timing).slice(0,5)).filter(t=>t>=now()).sort().slice(0,3).join(', ');
-    new maplibregl.Popup().setLngLat(at).setText(`Nearest stop: ${best.x.name}, ${Math.round(best.d)} m in a straight line. Route ${best.r.routeNumber||best.r.code}. Next: ${next||'no more times listed'}`).addTo(map);
-    map.fitBounds(new maplibregl.LngLatBounds(p,p).extend(at),{padding:90,maxZoom:16.5});
-  },()=>{$('msg').textContent='Allow location access to use Near me.'},{enableHighAccuracy:true,timeout:10000})};
+  const bar=$('bar'),left=bar.scrollLeft;
+  bar.replaceChildren(...[null,...routes].map(r=>{
+    const b=el('button',undefined,picked===r?'on':''),txt=el('span'),n=r?counts.get(r.code):undefined;
+    if(r)b.append(el('i',r.routeNumber||r.code));
+    txt.append(el('span',r?r.name:'All routes'),el('small',!r?'Show everything':picked===r?'Tap again for times':n?`● ${n} live now`:n===0?'No live bus':'Tap to view',n&&picked!==r?'live':''));
+    b.append(txt);
+    b.onclick=()=>{
+      if(r&&picked===r){timetable(r);return}
+      picked=r;stopFollow();$('sheet').hidden=true;buses.clear();chips();draw();poll();
+      if(r){const box=new maplibregl.LngLatBounds();for(const x of r.busRouteStopList)if(inAddu(+x.latitude,+x.longitude))box.extend([+x.longitude,+x.latitude]);map.fitBounds(box,{padding:60,maxZoom:15.5})}
+      else $('home').onclick()};
+    return b}));
+  bar.scrollLeft=left}
+function timetable(r){
+  const sheet=$('sheet'),head=el('h3',`${r.routeNumber||''} ${r.name}`),close=el('button','Close');
+  close.onclick=()=>sheet.hidden=true;head.append(close);
+  sheet.replaceChildren(head,...[...r.busRouteStopList].sort((a,b)=>a.order-b.order).map(x=>{
+    const row=el('button',undefined,'row');row.append(el('span',x.name),el('b',nextTime(x)||'—'));
+    row.onclick=()=>{sheet.hidden=true;stopFollow();map.flyTo({center:[+x.longitude,+x.latitude],zoom:16.5})};
+    return row}));
+  sheet.hidden=false;sheet.scrollTop=0}
 map.on('load',async()=>{
   for(const id of['road','stops','bus'])map.addSource(id,{type:'geojson',data:fc([])});
   map.addLayer({id:'road',type:'line',source:'road',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ff8a3d','line-width':3,'line-opacity':.55}});
