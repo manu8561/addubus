@@ -1,0 +1,49 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Addu Bus</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>body{margin:0;height:100dvh;display:flex;flex-direction:column;font:15px system-ui}#map{flex:1}#bar{padding:8px;display:flex;gap:6px;overflow:auto;flex:none}button{border:0;border-radius:18px;padding:8px 14px;white-space:nowrap;background:#dde}button.on{background:#1450c8;color:#fff}#msg{padding:4px 10px}</style>
+<div id="msg">Loading Addu routes…</div><div id="map"></div><div id="bar"></div>
+<script>
+const API='https://bo.rtl.mv:4455/maldives/api',$=id=>document.getElementById(id);
+const api=async(p,b)=>{const r=await fetch(API+p,b&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});if(!r.ok)throw Error(r.status);return r.json()};
+const inAddu=(la,lo)=>la>-0.75&&la<-0.55&&lo>73.05&&lo<73.3;
+const map=L.map('map').setView([-0.64,73.13],12);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap © CARTO · Bus data: RTL'}).addTo(map);
+const stopsLayer=L.layerGroup().addTo(map),busLayer=L.layerGroup().addTo(map);
+let routes=[],picked=null;
+const text=s=>{const d=document.createElement('div');d.textContent=s;return d};
+const now=()=>new Date(Date.now()+5*36e5).toISOString().slice(11,16);
+function stopInfo(r,s){
+  const next=(s.timings||[]).map(t=>String(t.timing).slice(0,5)).filter(t=>t>=now()).sort().slice(0,3);
+  return text(`${s.name} (${r.routeNumber||r.code}). Next: ${next.join(', ')||'no more times listed'}`)}
+function drawStops(){
+  stopsLayer.clearLayers();
+  for(const r of routes){if(picked&&r!==picked)continue;
+    for(const s of r.busRouteStopList)if(inAddu(+s.latitude,+s.longitude))
+      L.circleMarker([+s.latitude,+s.longitude],{radius:6,color:'#1450c8',fillOpacity:.9}).bindPopup(()=>stopInfo(r,s)).addTo(stopsLayer)}}
+function chip(label,r){
+  const b=document.createElement('button');b.textContent=label;b.className=picked===r?'on':'';
+  b.onclick=()=>{picked=r;chips();drawStops();buses()};$('bar').append(b)}
+function chips(){$('bar').replaceChildren();chip('All',null);routes.forEach(r=>chip(`${r.routeNumber||''} ${r.name}`,r))}
+let run=0;
+async function buses(){
+  const mine=++run,found=[];let failed=0;
+  for(const r of picked?[picked]:routes){
+    try{for(const e of (await api('/booking/v1/bus/livecoordinates',{routeCode:String(r.code)})).busList||[])found.push([r,e])}catch{failed++}}
+  if(mine!==run)return;
+  busLayer.clearLayers();let n=0;
+  for(const [r,e] of found)if(inAddu(+e.latitude,+e.longitude)){n++;
+    L.marker([+e.latitude,+e.longitude],{icon:L.divIcon({className:'',html:'<span style="font-size:26px">🚌</span>',iconSize:[30,30]})}).bindPopup(text(`${r.name} · ${e.plateNumber||e.busCode}`)).addTo(busLayer)}
+  $('msg').textContent=failed?'Some bus data could not be loaded.':`${n} live bus${n===1?'':'es'} · updated ${now()}`}
+(async()=>{
+  try{
+    const d=await api('/booking/v2/bus/routedetails');
+    const all=[...(d.routeResponse||[]),...(d.atollRouteResponse||[]).flatMap(a=>a.routeResponse||[])];
+    routes=all.filter(r=>(r.busRouteStopList||[]).some(s=>inAddu(+s.latitude,+s.longitude)));
+    if(!routes.length){$('msg').textContent='RTL returned no Addu routes.';return}
+    chips();drawStops();
+    const loop=async()=>{if(!document.hidden)await buses();setTimeout(loop,30000)};loop();
+  }catch(e){$('msg').textContent='Could not reach RTL ('+e.message+').'}
+})();
+</script></html>
