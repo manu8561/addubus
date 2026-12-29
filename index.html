@@ -4,6 +4,7 @@
 <title>Addu Bus</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <style>body{margin:0;height:100dvh;display:flex;flex-direction:column;font:15px system-ui}#map{flex:1;min-height:0}#bar{padding:8px;display:flex;gap:6px;overflow:auto;flex:none}button{border:0;border-radius:18px;padding:8px 14px;white-space:nowrap;background:#dde}button.on{background:#1450c8;color:#fff}#msg{padding:6px 10px}#head{padding:8px 12px;background:#1450c8;color:#fff}#head b{font-size:19px}#msg{padding:2px 0 0;font-size:13px;opacity:.85}
 #wrap{flex:1;min-height:0;display:flex;position:relative}
 #tools{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:8px}
@@ -53,7 +54,7 @@ button{-webkit-tap-highlight-color:transparent;transition:transform .12s,backgro
 .maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{bottom:calc(86px + env(safe-area-inset-bottom))}.tag{font:700 12px system-ui;color:#0f172a;background:#fff;border-radius:9px;padding:4px 8px;box-shadow:0 2px 8px #0f172a40;white-space:nowrap;pointer-events:none}
 .tag::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#8e2a5c;margin-right:5px}
 .tag::after{content:"";position:absolute;left:50%;top:100%;margin-left:-5px;border:5px solid transparent;border-top-color:#fff}</style>
-<div id="head"><div id="title"><b>Addu Bus</b><span id="ver">v16</span></div><div id="msg">Loading Addu routes…</div></div>
+<div id="head"><div id="title"><b>Addu Bus</b><span id="ver">v17</span></div><div id="msg">Loading Addu routes…</div></div>
 <div id="wrap"><div id="map"></div><div id="load"></div><div id="tools">
 <button id="near"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Near me</button><button id="next"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 21v-3M16 21v-3M8 15h.01M16 15h.01"/></svg>Find bus</button>
 <button id="home"><svg viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="3"/></svg>All Addu</button><button id="tilt"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>2D / 3D</button><button id="dark"><svg viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10z"/></svg>Night</button></div><div id="sheet" hidden></div></div><div id="bar"></div>
@@ -133,27 +134,57 @@ function place(b){
   const a=along(hit.line,hit.d);
   return{id:b.id,pos:a.pos,h:Math.cos(a.h-b.h)<0?a.h+Math.PI:a.h}}
 
-// a blue bus built from stacked 3D slabs with rounded corners
-function model(b){
-  const s=Math.max(1.2,Math.min(150,2**(18.25-map.getZoom()))),c=Math.cos(b.h),n=Math.sin(b.h);
-  const slab=(color,base,top,w,y1,y2)=>{const r=.45;
-    return feat('Polygon',[[[-w+r,y1],[w-r,y1],[w,y1+r],[w,y2-r],[w-r,y2],[-w+r,y2],[-w,y2-r],[-w,y1+r],[-w+r,y1]].map(([x,y])=>[b.pos[0]+(x*c+y*n)*s/K,b.pos[1]+(y*c-x*n)*s/K])],{color,base:base*s,top:top*s,id:b.id})};
-  const out=[slab('#111',0,.7,1.4,-2.9,-1.7),slab('#111',0,.7,1.4,1.7,2.9),
-    slab('#1d4f86',.5,1.5,1.3,-4,4),slab('#f2c84b',1.5,1.75,1.33,-4.03,4.03),
-    slab('#1d4f86',1.75,2.1,1.3,-4,4),slab('#16283f',2.1,3,1.24,-3.92,3.95),
-    slab('#2a64a8',3,3.4,1.3,-4,4),slab('#16283f',3.4,4.2,1.24,-3.9,3.9),
-    slab('#4a90d9',4.2,4.55,1.3,-4,4),slab('#6aaae8',4.55,4.75,.95,-3.4,3.4)];
-  const part=(color,base,top,x1,x2,y1,y2)=>out.push(feat('Polygon',[[[x1,y1],[x2,y1],[x2,y2],[x1,y2],[x1,y1]].map(([x,y])=>[b.pos[0]+(x*c+y*n)*s/K,b.pos[1]+(y*c-x*n)*s/K])],{color,base:base*s,top:top*s,id:b.id}));
-  for(const y of[-2.4,-.8,.8,2.4])for(const x of[-1.34,1.2])part('#8fb8e0',2.1,4.2,x,x+.14,y,y+.2);
-  for(const x of[-1,.6]){part('#fff6b0',.9,1.3,x,x+.4,3.95,4.08);part('#e23b3b',.9,1.3,x,x+.4,-4.08,-3.95)}
-  return out}
+// 3D bus: x = right, y = up, front faces -z, sizes in metres
+function makeBus(){
+  const g=new THREE.Group(),mat=(color,shininess=30)=>new THREE.MeshPhongMaterial({color,shininess});
+  const blue=mat('#1f5fae'),sky=mat('#5aa0e6',60),glass=mat('#14263f',140),yellow=mat('#f4c33d'),black=mat('#141414'),grey=mat('#c9d1da');
+  const add=(geo,m,x,y,z)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);g.add(o);return o};
+  const box=(w,h,l,m,x,y,z)=>add(new THREE.BoxGeometry(w,h,l),m,x,y,z);
+  const layer=(w,l,y1,y2,m,r=.55,bevel=.06)=>{
+    const sh=new THREE.Shape(),x=w/2,z=l/2;
+    sh.moveTo(-x+r,-z);sh.lineTo(x-r,-z);sh.quadraticCurveTo(x,-z,x,-z+r);sh.lineTo(x,z-r);sh.quadraticCurveTo(x,z,x-r,z);
+    sh.lineTo(-x+r,z);sh.quadraticCurveTo(-x,z,-x,z-r);sh.lineTo(-x,-z+r);sh.quadraticCurveTo(-x,-z,-x+r,-z);
+    const geo=new THREE.ExtrudeGeometry(sh,{depth:y2-y1-2*bevel,bevelThickness:bevel,bevelSize:bevel,bevelOffset:-bevel,bevelSegments:3});
+    geo.rotateX(-Math.PI/2);add(geo,m,0,y1+bevel,0)};
+  layer(2.6,8.4,.55,1.75,blue);layer(2.66,8.46,1.75,1.98,yellow);
+  layer(2.5,8.3,1.98,2.85,glass);layer(2.62,8.42,2.85,3.2,blue);
+  layer(2.5,8.3,3.2,3.95,glass);layer(2.62,8.42,3.95,4.55,sky,.7,.28);
+  layer(1.7,6,4.5,4.7,grey,.4,.08);
+  for(const x of[-1.27,1.27])for(const z of[-3.5,-2.1,-.7,.7,2.1,3.5]){box(.08,.9,.14,blue,x,2.42,z);box(.08,.78,.14,blue,x,3.57,z)}
+  for(const z of[-3,.4]){box(.06,2.15,1.05,grey,-1.34,1.67,z);box(.07,1.9,.42,glass,-1.35,1.72,z-.25);box(.07,1.9,.42,glass,-1.35,1.72,z+.25)}
+  const wheel=new THREE.CylinderGeometry(.55,.55,.38,20),hub=new THREE.CylinderGeometry(.25,.25,.4,12);
+  wheel.rotateZ(Math.PI/2);hub.rotateZ(Math.PI/2);
+  for(const x of[-1.19,1.19])for(const z of[-2.55,2.55]){add(wheel,black,x,.55,z);add(hub,grey,x*1.02,.55,z)}
+  const lamp=mat('#fff3b0');lamp.emissive.set('#8a7a30');const red=mat('#d93030');red.emissive.set('#551010');
+  for(const x of[-.85,.85]){box(.42,.24,.08,lamp,x,1.05,-4.21);box(.3,.3,.08,red,x,1.1,4.21)}
+  box(1.1,.3,.08,black,0,3.02,-4.22);box(1.5,.35,.1,black,0,.75,-4.2);
+  return g}
+const origin=maplibregl.MercatorCoordinate.fromLngLat([73.13,-0.64]),unit=origin.meterInMercatorCoordinateUnits();
+const scene=new THREE.Scene(),camera=new THREE.Camera(),proto=makeBus(),meshes=new Map();
+scene.add(new THREE.HemisphereLight('#ffffff','#667788',.85));
+const sun=new THREE.DirectionalLight('#ffffff',.5);sun.position.set(-1,2,1);scene.add(sun);
+let renderer;
+const busLayer={id:'bus',type:'custom',renderingMode:'3d',
+  onAdd(m,gl){renderer=new THREE.WebGLRenderer({canvas:m.getCanvas(),context:gl,antialias:true});renderer.autoClear=false},
+  render(gl,matrix){
+    camera.projectionMatrix=new THREE.Matrix4().fromArray(matrix).multiply(
+      new THREE.Matrix4().makeTranslation(origin.x,origin.y,0).scale(new THREE.Vector3(unit,-unit,unit)).multiply(new THREE.Matrix4().makeRotationX(Math.PI/2)));
+    renderer.resetState();renderer.render(scene,camera)}};
+function syncBuses(t){
+  let changed=false;const s=Math.max(1.2,Math.min(150,2**(18.25-map.getZoom())));
+  for(const [id,b] of buses){
+    step(b,t);const at=place(b);
+    let o=meshes.get(id);if(!o){o=proto.clone();o.rotation.y=-at.h;meshes.set(id,o);scene.add(o);changed=true}
+    const m=maplibregl.MercatorCoordinate.fromLngLat(at.pos),x=(m.x-origin.x)/unit,z=(m.y-origin.y)/unit;
+    let turn=-at.h-o.rotation.y;turn=Math.atan2(Math.sin(turn),Math.cos(turn));
+    if(Math.abs(turn)>.01||Math.hypot(x-o.position.x,z-o.position.z)>.05||o.scale.x!==s)changed=true;
+    o.rotation.y+=turn*.25;o.position.set(x,0,z);o.scale.setScalar(s);label(b,at.pos)}
+  for(const [id,o] of meshes)if(!buses.has(id)){scene.remove(o);meshes.delete(id);changed=true}
+  if(changed)map.triggerRepaint()}
+
 let last=0;
 function frame(t){
-  if(t-last>80&&map.getSource('bus')){last=t;
-    const out=[];for(const b of buses.values()){step(b,t);const at=place(b);out.push(...model(at));label(b,at.pos)}
-    map.getSource('bus').setData(fc(out));
-    const f=follow&&buses.get(follow);
-    if(f&&!map.isMoving()){const p=place(f).pos,c=map.getCenter();if(dist(p,[c.lng,c.lat])>5)map.setCenter(p)}}
+  if(t-last>40&&ready){last=t;syncBuses(t)}
   requestAnimationFrame(frame)}
 
 async function poll(){
@@ -202,7 +233,7 @@ function stopIcon(){
 // bus number floating above each bus
 function label(b,at){
   if(!b.tag){const el=document.createElement('div');el.className='tag';el.textContent=b.name;
-    b.tag=new maplibregl.Marker({element:el,anchor:'bottom',offset:[0,-28]})}
+    b.tag=new maplibregl.Marker({element:el,anchor:'bottom',offset:[0,-42]})}
   b.tag.setLngLat(at).addTo(map)}
 function drop(id){buses.get(id)?.tag?.remove();buses.delete(id)}
 const counts=new Map();
@@ -262,35 +293,49 @@ $('near').onclick=()=>{
 // night mode recolours the map in place, so routes and buses stay on it
 let night=false,ready=false;
 try{const v=localStorage.getItem('night');night=v?v==='1':matchMedia('(prefers-color-scheme: dark)').matches}catch{}
-const day=new Map();
-function paint(id,key,value){
-  const k=id+'|'+key;if(!day.has(k))day.set(k,map.getPaintProperty(id,key));
-  map.setPaintProperty(id,key,night?value:day.get(k))}
+const ours=['road','stops','bus','st-case','st-fill','st-dash'];
+const roadClass=['motorway','trunk','primary','secondary','tertiary','minor','service'];
+function styleRoads(){
+  const layers=map.getStyle().layers,before=layers.find(l=>!ours.includes(l.id)&&(/building/.test(l.id)||l.type==='symbol'))?.id||'road';
+  for(const l of layers)if(l['source-layer']==='poi'||(l['source-layer']==='transportation'&&l.type!=='symbol'))map.setLayoutProperty(l.id,'visibility','none');
+  const width=extra=>['interpolate',['exponential',1.6],['zoom'],12,1.5+extra/3,15,6+extra,18,34+extra*2,20,100+extra*3];
+  const add=(id,classes,paint,minzoom=0)=>map.addLayer({id,type:'line',source:'openmaptiles','source-layer':'transportation',minzoom,
+    filter:['in',['get','class'],['literal',classes]],layout:{'line-cap':id==='st-dash'?'butt':'round','line-join':'round'},paint},before);
+  add('st-case',roadClass,{'line-width':width(2.5)});
+  add('st-fill',roadClass,{'line-width':width(0)});
+  add('st-dash',roadClass.slice(0,5),{'line-width':1.5,'line-dasharray':[7,6]},15.5)}
 function theme(){
   document.body.classList.toggle('night',night);$('dark').classList.toggle('on',night);
   if(!ready)return;
+  const [bg,sea,land,road,edge,dash,house,text,halo]=night?
+    ['#141d31','#0a1630','#1a2740','#3a4a6b','#0f172a','#7f8fb5','#2c3a58','#c3cde0','#0f172a']:
+    ['#f7f6f2','#b9d6ee','#f1f0ea','#b7c6d4','#ffffff','#ffffff','#eee4d3','#4a5568','#ffffff'];
+  const set=(id,k,v)=>map.setPaintProperty(id,k,v);
+  set('st-case','line-color',edge);set('st-fill','line-color',road);set('st-dash','line-color',dash);
   for(const l of map.getStyle().layers){
-    if(['road','shadow','stops','bus'].includes(l.id))continue;
+    if(ours.includes(l.id))continue;
     const water=/water/.test(l.id);
-    if(l.type==='background')paint(l.id,'background-color','#17223a');
-    else if(l.type==='fill'){paint(l.id,'fill-color',water?'#0a1630':/building/.test(l.id)?'#27334d':'#1a2740');paint(l.id,'fill-outline-color','#1a2740')}
-    else if(l.type==='line')paint(l.id,'line-color',water?'#0a1630':/casing/.test(l.id)?'#0f172a':'#3d4d6e');
-    else if(l.type==='fill-extrusion')paint(l.id,'fill-extrusion-color','#2c3a58');
-    else if(l.type==='raster')paint(l.id,'raster-brightness-max',.25);
-    else if(l.type==='symbol'){paint(l.id,'text-color','#c3cde0');paint(l.id,'text-halo-color','#0f172a');paint(l.id,'icon-opacity',.6)}}}
+    if(l.type==='background')set(l.id,'background-color',bg);
+    else if(l.type==='fill'){set(l.id,'fill-color',water?sea:land);set(l.id,'fill-outline-color',water?sea:land)}
+    else if(l.type==='line')set(l.id,'line-color',water?sea:edge);
+    else if(l.type==='fill-extrusion')set(l.id,'fill-extrusion-color',house);
+    else if(l.type==='raster')set(l.id,'raster-brightness-max',night?.25:1);
+    else if(l.type==='symbol'){set(l.id,'text-color',text);set(l.id,'text-halo-color',halo)}}}
 $('dark').onclick=()=>{night=!night;try{localStorage.setItem('night',night?'1':'0')}catch{}theme()};
 theme();
 map.on('load',async()=>{
-  for(const id of['road','stops','bus'])map.addSource(id,{type:'geojson',data:fc([])});
+  for(const id of['road','stops'])map.addSource(id,{type:'geojson',data:fc([])});
   map.addImage('busstop',stopIcon(),{pixelRatio:2});
-  map.addLayer({id:'road',type:'line',source:'road',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#c4749a','line-width':6,'line-opacity':.7}});
+  map.addLayer({id:'road',type:'line',source:'road',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#d77fa8','line-width':['interpolate',['linear'],['zoom'],11,3,18,12],'line-opacity':.65}});
   map.addLayer({id:'stops',type:'symbol',source:'stops',minzoom:12.5,layout:{'icon-image':'busstop','icon-size':.85,'icon-allow-overlap':true}});
   for(const l of map.getStyle().layers)if(/path|pedestrian|track|rail/.test(l.id))map.setLayoutProperty(l.id,'visibility','none');
-  map.addLayer({id:'bus',type:'fill-extrusion',source:'bus',paint:{'fill-extrusion-color':['get','color'],'fill-extrusion-base':['get','base'],'fill-extrusion-height':['get','top']}});
+  styleRoads();map.addLayer(busLayer);
   ready=true;theme();
   const pop=(e,t)=>new maplibregl.Popup().setLngLat(e.lngLat).setText(t).addTo(map);
   map.on('click','stops',e=>pop(e,e.features[0].properties.text));
-  map.on('click','bus',e=>{const b=buses.get(e.features[0].properties.id);if(b)pop(e,`${b.r.name} · ${b.name}`)});
+  map.on('click',e=>{
+    for(const b of buses.values()){const q=map.project(place(b).pos);
+      if(Math.hypot(q.x-e.point.x,q.y-e.point.y)<30){pop(e,`${b.r.name} · ${b.name}`);break}}});
   try{
     const d=await api('/booking/v2/bus/routedetails');
     routes=[...(d.routeResponse||[]),...(d.atollRouteResponse||[]).flatMap(a=>a.routeResponse||[])]
