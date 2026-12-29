@@ -53,8 +53,27 @@ button{-webkit-tap-highlight-color:transparent;transition:transform .12s,backgro
 #bar button,#bar button.on{box-shadow:0 5px 16px #0f172a40}
 .maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{bottom:calc(86px + env(safe-area-inset-bottom))}.tag{font:700 12px system-ui;color:#0f172a;background:#fff;border-radius:9px;padding:4px 8px;box-shadow:0 2px 8px #0f172a40;white-space:nowrap;pointer-events:none}
 .tag::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#8e2a5c;margin-right:5px}
-.tag::after{content:"";position:absolute;left:50%;top:100%;margin-left:-5px;border:5px solid transparent;border-top-color:#fff}</style>
-<div id="head"><div id="title"><b>Addu Bus</b><span id="ver">v17</span></div><div id="msg">Loading Addu routes…</div></div>
+.tag::after{content:"";position:absolute;left:50%;top:100%;margin-left:-5px;border:5px solid transparent;border-top-color:#fff}#welcome{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px 24px calc(28px + env(safe-area-inset-bottom));text-align:center;color:#fff;background:linear-gradient(160deg,#1b2f6b,#2f62c4 70%,#5aa0e6);transition:opacity .35s,transform .35s}
+#welcome.out{opacity:0;transform:scale(1.04);pointer-events:none}
+#welcome .logo{width:96px;height:96px;border-radius:26px;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 12px 30px #0005}
+#welcome .logo svg{width:56px;height:56px;fill:none;stroke:#2f4f9e;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#welcome h1{margin:6px 0 0;font-size:32px}#welcome p{margin:0;opacity:.9;font-size:16px}
+#welcome ul{list-style:none;padding:0;margin:14px 0;display:grid;gap:9px;width:100%;max-width:300px}
+#welcome li{background:#ffffff1f;border-radius:14px;padding:12px}
+#welcome button{width:100%;max-width:300px;padding:15px;border-radius:16px;background:#ffd21f;color:#14213d;font:700 17px system-ui}
+#welcome small{opacity:.75}.arr{border:1px solid #e2e8f0;border-radius:16px;padding:12px;margin-bottom:10px}.night .arr{border-color:#334155;background:#1e293b}
+.arr .top{display:flex;align-items:center;gap:10px;font-weight:600}
+.arr .eta{margin-top:10px;font:700 22px system-ui;color:#0a8a3a}.night .arr .eta{color:#4ade80}
+.arr .eta.none{font:500 13px system-ui;color:#94a3b8}
+.arr .times{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.arr .times span{background:#eef2ff;border-radius:10px;padding:6px 10px;font-weight:700;color:#1f3a80}.night .arr .times span{background:#25345c;color:#dbe6ff}
+.arr .times small{display:block;font-weight:400;font-size:11px;opacity:.7}
+.arr i{font:700 13px system-ui;background:#2f4f9e;color:#fff;border-radius:9px;padding:6px 8px}</style>
+<div id="welcome"><div class="logo"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 21v-3M16 21v-3M8 15h.01M16 15h.01"/></svg></div>
+<h1>Addu Bus</h1><p>Live RTL buses in Addu City</p>
+<ul><li>Track buses live in 3D</li><li>Find your nearest stop</li><li>Check scheduled times</li></ul>
+<button id="start">Start</button><small>Unofficial app · Bus data: RTL</small></div>
+<div id="head"><div id="title"><b>Addu Bus</b><span id="ver">v19</span></div><div id="msg">Loading Addu routes…</div></div>
 <div id="wrap"><div id="map"></div><div id="load"></div><div id="tools">
 <button id="near"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Near me</button><button id="next"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 21v-3M16 21v-3M8 15h.01M16 15h.01"/></svg>Find bus</button>
 <button id="home"><svg viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="3"/></svg>All Addu</button><button id="tilt"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>2D / 3D</button><button id="dark"><svg viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10z"/></svg>Night</button></div><div id="sheet" hidden></div></div><div id="bar"></div>
@@ -214,6 +233,7 @@ function singleLines(){
     end();
     for(const pts of add){const t=toLines(fc([feat('LineString',pts)]));kept.push(...t);out.push(feat('LineString',pts))}}
   return out}
+let stopList=[],card=0;
 function draw(){
   map.getSource('road').setData(fc(singleLines()));
   const stops=[];
@@ -221,9 +241,45 @@ function draw(){
     if(!inAddu(+x.latitude,+x.longitude))continue;
     const p=[+x.longitude,+x.latitude];
     let st=stops.find(o=>dist(o.p,p)<60);
-    if(!st)stops.push(st={p,name:x.name,times:new Set()});
-    for(const t of x.timings||[])st.times.add(String(t.timing).slice(0,5))}
-  map.getSource('stops').setData(fc(stops.map(o=>feat('Point',o.p,{text:`${o.name}. Next: ${[...o.times].filter(t=>t>=now()).sort().slice(0,3).join(', ')||'no more times listed'}`}))))}
+    if(!st)stops.push(st={p,name:x.name,parts:[]});
+    st.parts.push({r,x});
+  }
+  stopList=stops;
+  map.getSource('stops').setData(fc(stops.map((o,id)=>feat('Point',o.p,{id}))))}
+const mins=t=>{const [h,m]=t.split(':'),[H,M]=now().split(':');return h*60+ +m-H*60-M};
+function etaText(v){
+  if(/^\d+(\.\d+)?$/.test(v))return `${Math.round(v)} min`;
+  const d=String(v).includes('T')?new Date(v):null;
+  return d&&!isNaN(d)?new Date(+d+5*36e5).toISOString().slice(11,16):String(v)}
+async function liveEta(r,codes){
+  try{const d=await api('/gps-engine/eta/all-stops-of-route',{routeCode:r.code});
+    for(const e of [...(d.inboundStopsETAList||[]),...(d.outboundStopsETAList||[])]){
+      const v=e.eta||e.etaText||e.arrivalTime||e.nextArrival;
+      if(v&&codes.has(String(e.stopCode||e.busStopCode||e.code)))return etaText(v)}
+  }catch{}
+  return null}
+function openStop(st){
+  const mine=++card,sheet=$('sheet'),head=el('h3',st.name),close=el('button','Close');
+  close.onclick=()=>{sheet.hidden=true;card++};head.append(close);
+  const byRoute=new Map();
+  for(const {r,x} of st.parts){
+    let o=byRoute.get(r.code);if(!o)byRoute.set(r.code,o={r,codes:new Set(),times:new Set()});
+    o.codes.add(String(x.code));for(const t of x.timings||[])o.times.add(String(t.timing).slice(0,5))}
+  const cards=[...byRoute.values()].map(o=>{
+    const box=el('div',undefined,'arr'),top=el('div',undefined,'top'),eta=el('div','Checking live ETA…','eta none'),row=el('div',undefined,'times');
+    top.append(el('i',o.r.routeNumber||o.r.code),el('span',o.r.name));
+    const next=[...o.times].filter(t=>t>=now()).sort().slice(0,3);
+    for(const t of next){const c=el('span',t),m=mins(t);c.append(el('small',m<1?'now':m<60?`in ${m} min`:'scheduled'));row.append(c)}
+    if(!next.length)row.append(el('small','No more scheduled times listed'));
+    box.append(top,eta,row);
+    const refresh=async()=>{
+      if(mine!==card||sheet.hidden)return;
+      const v=await liveEta(o.r,o.codes);
+      eta.textContent=v?`Live ETA: ${v}`:'No live ETA from RTL. Scheduled times:';eta.className=v?'eta':'eta none';
+      setTimeout(refresh,30000)};
+    return {box,refresh}});
+  sheet.replaceChildren(head,...cards.map(c=>c.box));sheet.hidden=false;sheet.scrollTop=0;
+  cards.forEach(c=>c.refresh())}
 function stopIcon(){
   const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');
   const box=(x,y,w,h,col)=>{g.fillStyle=col;g.fillRect(x,y,w,h)};
@@ -256,6 +312,7 @@ function chips(){
   const on=bar.querySelector('button.on');
   if(on&&chips.shown!==picked){chips.shown=picked;bar.scrollTo({left:on.offsetLeft-12,behavior:'smooth'})}}
 function timetable(r){
+  card++;
   const sheet=$('sheet'),head=el('h3',`${r.routeNumber||''} ${r.name}`),close=el('button','Close');
   close.onclick=()=>sheet.hidden=true;head.append(close);
   sheet.replaceChildren(head,...[...r.busRouteStopList].sort((a,b)=>a.order-b.order).map(x=>{
@@ -321,6 +378,7 @@ function theme(){
     else if(l.type==='fill-extrusion')set(l.id,'fill-extrusion-color',house);
     else if(l.type==='raster')set(l.id,'raster-brightness-max',night?.25:1);
     else if(l.type==='symbol'){set(l.id,'text-color',text);set(l.id,'text-halo-color',halo)}}}
+$('start').onclick=()=>{$('welcome').classList.add('out')};
 $('dark').onclick=()=>{night=!night;try{localStorage.setItem('night',night?'1':'0')}catch{}theme()};
 theme();
 map.on('load',async()=>{
@@ -332,7 +390,7 @@ map.on('load',async()=>{
   styleRoads();map.addLayer(busLayer);
   ready=true;theme();
   const pop=(e,t)=>new maplibregl.Popup().setLngLat(e.lngLat).setText(t).addTo(map);
-  map.on('click','stops',e=>pop(e,e.features[0].properties.text));
+  map.on('click','stops',e=>openStop(stopList[e.features[0].properties.id]));
   map.on('click',e=>{
     for(const b of buses.values()){const q=map.project(place(b).pos);
       if(Math.hypot(q.x-e.point.x,q.y-e.point.y)<30){pop(e,`${b.r.name} · ${b.name}`);break}}});
