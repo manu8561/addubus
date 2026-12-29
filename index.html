@@ -50,8 +50,10 @@ button{-webkit-tap-highlight-color:transparent;transition:transform .12s,backgro
 .night .maplibregl-popup-tip{border-top-color:#1e293b!important;border-bottom-color:#1e293b!important}body{position:relative}
 #bar,.night #bar{position:absolute;left:0;right:0;bottom:0;z-index:3;background:transparent;box-shadow:none;border-radius:0;padding:8px 12px calc(14px + env(safe-area-inset-bottom))}
 #bar button,#bar button.on{box-shadow:0 5px 16px #0f172a40}
-.maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{bottom:calc(86px + env(safe-area-inset-bottom))}</style>
-<div id="head"><div id="title"><b>Addu Bus</b><span id="ver">v15</span></div><div id="msg">Loading Addu routes…</div></div>
+.maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{bottom:calc(86px + env(safe-area-inset-bottom))}.tag{font:700 12px system-ui;color:#0f172a;background:#fff;border-radius:9px;padding:4px 8px;box-shadow:0 2px 8px #0f172a40;white-space:nowrap;pointer-events:none}
+.tag::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#8e2a5c;margin-right:5px}
+.tag::after{content:"";position:absolute;left:50%;top:100%;margin-left:-5px;border:5px solid transparent;border-top-color:#fff}</style>
+<div id="head"><div id="title"><b>Addu Bus</b><span id="ver">v16</span></div><div id="msg">Loading Addu routes…</div></div>
 <div id="wrap"><div id="map"></div><div id="load"></div><div id="tools">
 <button id="near"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Near me</button><button id="next"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 11h16M8 21v-3M16 21v-3M8 15h.01M16 15h.01"/></svg>Find bus</button>
 <button id="home"><svg viewBox="0 0 24 24"><path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5"/><circle cx="12" cy="12" r="3"/></svg>All Addu</button><button id="tilt"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"/></svg>2D / 3D</button><button id="dark"><svg viewBox="0 0 24 24"><path d="M21 13a9 9 0 1 1-10-10 7 7 0 0 0 10 10z"/></svg>Night</button></div><div id="sheet" hidden></div></div><div id="bar"></div>
@@ -136,13 +138,19 @@ function model(b){
   const s=Math.max(1.2,Math.min(150,2**(18.25-map.getZoom()))),c=Math.cos(b.h),n=Math.sin(b.h);
   const slab=(color,base,top,w,y1,y2)=>{const r=.45;
     return feat('Polygon',[[[-w+r,y1],[w-r,y1],[w,y1+r],[w,y2-r],[w-r,y2],[-w+r,y2],[-w,y2-r],[-w,y1+r],[-w+r,y1]].map(([x,y])=>[b.pos[0]+(x*c+y*n)*s/K,b.pos[1]+(y*c-x*n)*s/K])],{color,base:base*s,top:top*s,id:b.id})};
-  return[slab('#111',0,.6,1.35,-2.9,-1.7),slab('#111',0,.6,1.35,1.7,2.9),
-    slab('#1450c8',.5,1.5,1.3,-4,4),slab('#35b6f0',1.5,1.7,1.32,-4.02,4.02),
-    slab('#14233f',1.7,2.5,1.22,-3.9,3.95),slab('#1450c8',2.5,2.95,1.3,-4,4),feat('Polygon',[[[-1,.9],[1,.9],[0,3.4],[-1,.9]].map(([x,y])=>[b.pos[0]+(x*c+y*n)*s/K,b.pos[1]+(y*c-x*n)*s/K])],{color:'#ffd21f',base:2.95*s,top:3.3*s,id:b.id})]}
+  const out=[slab('#111',0,.7,1.4,-2.9,-1.7),slab('#111',0,.7,1.4,1.7,2.9),
+    slab('#1d4f86',.5,1.5,1.3,-4,4),slab('#f2c84b',1.5,1.75,1.33,-4.03,4.03),
+    slab('#1d4f86',1.75,2.1,1.3,-4,4),slab('#16283f',2.1,3,1.24,-3.92,3.95),
+    slab('#2a64a8',3,3.4,1.3,-4,4),slab('#16283f',3.4,4.2,1.24,-3.9,3.9),
+    slab('#4a90d9',4.2,4.55,1.3,-4,4),slab('#6aaae8',4.55,4.75,.95,-3.4,3.4)];
+  const part=(color,base,top,x1,x2,y1,y2)=>out.push(feat('Polygon',[[[x1,y1],[x2,y1],[x2,y2],[x1,y2],[x1,y1]].map(([x,y])=>[b.pos[0]+(x*c+y*n)*s/K,b.pos[1]+(y*c-x*n)*s/K])],{color,base:base*s,top:top*s,id:b.id}));
+  for(const y of[-2.4,-.8,.8,2.4])for(const x of[-1.34,1.2])part('#8fb8e0',2.1,4.2,x,x+.14,y,y+.2);
+  for(const x of[-1,.6]){part('#fff6b0',.9,1.3,x,x+.4,3.95,4.08);part('#e23b3b',.9,1.3,x,x+.4,-4.08,-3.95)}
+  return out}
 let last=0;
 function frame(t){
   if(t-last>80&&map.getSource('bus')){last=t;
-    const out=[];for(const b of buses.values()){step(b,t);out.push(...model(place(b)))}
+    const out=[];for(const b of buses.values()){step(b,t);const at=place(b);out.push(...model(at));label(b,at.pos)}
     map.getSource('bus').setData(fc(out));
     const f=follow&&buses.get(follow);
     if(f&&!map.isMoving()){const p=place(f).pos,c=map.getCenter();if(dist(p,[c.lng,c.lat])>5)map.setCenter(p)}}
@@ -158,13 +166,45 @@ async function poll(){
     catch{failed++}}
   if(mine!==run)return;
   chips();
-  if(!failed)for(const id of buses.keys())if(!seen.has(id))buses.delete(id);
+  if(!failed)for(const id of buses.keys())if(!seen.has(id))drop(id);
   $('msg').classList.toggle('live',!failed&&seen.size>0);
   $('msg').textContent=failed?'Some bus data could not be loaded.':`${seen.size} live bus${seen.size===1?'':'es'} · updated ${now()}`}
+function singleLines(){
+  const kept=[],out=[],near=p=>kept.some(l=>nearest(l,p).off<30);
+  for(const r of shown())for(const l of shapes[r.code]||[]){
+    let part=[];const add=[];
+    const end=()=>{if(part.length>1)add.push(part);part=[]};
+    for(let i=1;i<l.pts.length;i++){
+      const a=l.pts[i-1],b=l.pts[i],n=Math.max(1,Math.ceil(dist(a,b)/15));
+      for(let j=0;j<n;j++){
+        const at=k=>[a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n],u=at(j),v=at(j+1);
+        if(near(at(j+.5))){end();continue}
+        if(!part.length)part.push(u);part.push(v)}}
+    end();
+    for(const pts of add){const t=toLines(fc([feat('LineString',pts)]));kept.push(...t);out.push(feat('LineString',pts))}}
+  return out}
 function draw(){
-  map.getSource('road').setData(fc(shown().flatMap(r=>(shapes[r.code]||[]).map(l=>feat('LineString',l.pts)))));
-  map.getSource('stops').setData(fc(shown().flatMap(r=>r.busRouteStopList.filter(s=>inAddu(+s.latitude,+s.longitude)).map(s=>feat('Point',[+s.longitude,+s.latitude],{
-    text:`${s.name}. Next: ${(s.timings||[]).map(x=>String(x.timing).slice(0,5)).filter(x=>x>=now()).sort().slice(0,3).join(', ')||'no more times listed'}`})))))}
+  map.getSource('road').setData(fc(singleLines()));
+  const stops=[];
+  for(const r of shown())for(const x of r.busRouteStopList){
+    if(!inAddu(+x.latitude,+x.longitude))continue;
+    const p=[+x.longitude,+x.latitude];
+    let st=stops.find(o=>dist(o.p,p)<60);
+    if(!st)stops.push(st={p,name:x.name,times:new Set()});
+    for(const t of x.timings||[])st.times.add(String(t.timing).slice(0,5))}
+  map.getSource('stops').setData(fc(stops.map(o=>feat('Point',o.p,{text:`${o.name}. Next: ${[...o.times].filter(t=>t>=now()).sort().slice(0,3).join(', ')||'no more times listed'}`}))))}
+function stopIcon(){
+  const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');
+  const box=(x,y,w,h,col)=>{g.fillStyle=col;g.fillRect(x,y,w,h)};
+  g.fillStyle='#a2739a';g.strokeStyle='#fff';g.lineWidth=4;g.beginPath();g.arc(32,32,28,0,7);g.fill();g.stroke();
+  box(20,17,24,26,'#fff');box(23,22,18,10,'#a2739a');box(23,36,4,4,'#a2739a');box(37,36,4,4,'#a2739a');box(22,43,5,5,'#fff');box(37,43,5,5,'#fff');
+  return g.getImageData(0,0,64,64)}
+// bus number floating above each bus
+function label(b,at){
+  if(!b.tag){const el=document.createElement('div');el.className='tag';el.textContent=b.name;
+    b.tag=new maplibregl.Marker({element:el,anchor:'bottom',offset:[0,-28]})}
+  b.tag.setLngLat(at).addTo(map)}
+function drop(id){buses.get(id)?.tag?.remove();buses.delete(id)}
 const counts=new Map();
 const el=(tag,t,cls)=>{const x=document.createElement(tag);if(t!==undefined)x.textContent=t;if(cls)x.className=cls;return x};
 const nextTime=x=>(x.timings||[]).map(t=>String(t.timing).slice(0,5)).filter(t=>t>=now()).sort()[0];
@@ -177,7 +217,7 @@ function chips(){
     b.append(txt);
     b.onclick=()=>{
       if(r&&picked===r){timetable(r);return}
-      picked=r;stopFollow();$('sheet').hidden=true;buses.clear();chips();draw();poll();
+      picked=r;stopFollow();$('sheet').hidden=true;for(const id of [...buses.keys()])drop(id);chips();draw();poll();
       if(r){const box=new maplibregl.LngLatBounds();for(const x of r.busRouteStopList)if(inAddu(+x.latitude,+x.longitude))box.extend([+x.longitude,+x.latitude]);map.fitBounds(box,{padding:60,maxZoom:15.5})}
       else $('home').onclick()};
     return b}));
@@ -242,9 +282,10 @@ $('dark').onclick=()=>{night=!night;try{localStorage.setItem('night',night?'1':'
 theme();
 map.on('load',async()=>{
   for(const id of['road','stops','bus'])map.addSource(id,{type:'geojson',data:fc([])});
-  map.addLayer({id:'road',type:'line',source:'road',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#ff8a3d','line-width':3,'line-opacity':.55}});
-  map.addLayer({id:'shadow',type:'circle',source:'stops',minzoom:12.5,paint:{'circle-radius':8,'circle-color':'#0f172a','circle-opacity':.35,'circle-blur':.7,'circle-translate':[0,2]}});
-  map.addLayer({id:'stops',type:'circle',source:'stops',minzoom:12.5,paint:{'circle-radius':4,'circle-color':'#fff','circle-stroke-color':'#1450c8','circle-stroke-width':2}});
+  map.addImage('busstop',stopIcon(),{pixelRatio:2});
+  map.addLayer({id:'road',type:'line',source:'road',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#c4749a','line-width':6,'line-opacity':.7}});
+  map.addLayer({id:'stops',type:'symbol',source:'stops',minzoom:12.5,layout:{'icon-image':'busstop','icon-size':.85,'icon-allow-overlap':true}});
+  for(const l of map.getStyle().layers)if(/path|pedestrian|track|rail/.test(l.id))map.setLayoutProperty(l.id,'visibility','none');
   map.addLayer({id:'bus',type:'fill-extrusion',source:'bus',paint:{'fill-extrusion-color':['get','color'],'fill-extrusion-base':['get','base'],'fill-extrusion-height':['get','top']}});
   ready=true;theme();
   const pop=(e,t)=>new maplibregl.Popup().setLngLat(e.lngLat).setText(t).addTo(map);
